@@ -21,6 +21,19 @@
   const currentPage = sidebar.querySelector('.maintoc a.current');
   if (currentPage) currentPage.setAttribute('aria-current', 'page');
 
+  document.querySelectorAll('.main-content table:not([class]), .main-content table.markdowntable').forEach(table => {
+    if (table.parentElement.classList.contains('docs-table-scroll')) return;
+    const scroller = document.createElement('div');
+    scroller.className = 'docs-table-scroll';
+    scroller.tabIndex = 0;
+    scroller.setAttribute('role', 'region');
+    const caption = table.querySelector('caption');
+    const columns = [...table.querySelectorAll('thead th')].map(cell => cell.textContent.trim()).join(', ');
+    scroller.setAttribute('aria-label', caption ? caption.textContent.trim() : 'Table' + (columns ? ': ' + columns : ''));
+    table.before(scroller);
+    scroller.append(table);
+  });
+
   const headings = [...document.querySelectorAll('.main-content > h2[id]')];
   if (headings.length > 1) {
     const outline = document.createElement('nav');

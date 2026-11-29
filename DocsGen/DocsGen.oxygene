@@ -176,6 +176,9 @@
     <EmbeddedResource Include="..\themes\default\css\lightbox.css">
       <LogicalName>themes/default/css/lightbox.css</LogicalName>
     </EmbeddedResource>
+    <EmbeddedResource Include="..\themes\default\css\dark.css">
+      <LogicalName>themes/default/css/dark.css</LogicalName>
+    </EmbeddedResource>
     <EmbeddedResource Include="..\themes\default\css\modern.css">
       <LogicalName>themes/default/css/modern.css</LogicalName>
     </EmbeddedResource>

@@ -1,0 +1,152 @@
+/* Follow the system appearance in browsers and embedded previews; print stays light. */
+@media screen and (prefers-color-scheme: dark) {
+  html:has(body.mainbackground) { color-scheme: dark; background: #222427; }
+  body.mainbackground {
+    color-scheme: dark;
+    --ink: #e4e6e9;
+    --muted: #b2b8c2;
+    --accent: var(--docs-dark-accent, #8ec5ff);
+    --line: #42464d;
+    --surface: #292c30;
+    --docs-table-body: #222427;
+    --docs-table-stripe: #292c30;
+    --docs-accent: var(--accent);
+    --docs-line: var(--line);
+    --docs-surface: var(--surface);
+    --docs-nav-hover: #353a41;
+    --docs-nav-active: var(--docs-dark-nav-active, #30445b);
+    background: #222427;
+    color: var(--ink);
+  }
+  body.mainbackground a { color: var(--accent); }
+  body.mainbackground a:hover { color: var(--ink); }
+  body.mainbackground .maincontentsection,
+  body.mainbackground .maincontentouter { background: #222427; color: var(--ink); }
+  body.mainbackground .maincontentsection.further-reading,
+  body.mainbackground .maincontentsection.further-reading .maincontentouter { background: #292c30 !important; }
+  body.mainbackground .sidenav { background: var(--surface); border-color: var(--line); }
+  body.mainbackground .sidenavsearch,
+  body.mainbackground .topnav {
+    background: #292e35;
+    border-color: var(--line);
+  }
+  body.mainbackground .sidenavsearch a,
+  body.mainbackground .topnav a { color: var(--ink); }
+  body.mainbackground .docs-search input,
+  body.mainbackground #searchindexedit,
+  body.mainbackground .topnav button {
+    background: #24272b;
+    color: var(--ink);
+    border-color: var(--line);
+  }
+  body.mainbackground input::placeholder { color: #a4acb8; opacity: 1; }
+  body.mainbackground .tocmenu li,
+  body.mainbackground .tocmenu li.current { background: transparent; }
+  body.mainbackground .tocmenu li > a { color: var(--muted) !important; border-color: var(--line); }
+  body.mainbackground .tocmenu li.current > a { color: var(--ink) !important; }
+  body.mainbackground .tocmenu li.current a:hover,
+  body.mainbackground .tocmenu a:hover { background: var(--docs-nav-hover); color: var(--ink) !important; }
+  body.mainbackground .tocmenu li.current > a[aria-current="page"] { background: var(--docs-nav-active); color: var(--accent) !important; }
+  body.mainbackground .tocmenu li ul,
+  body.mainbackground .tocmenu .toctree-l0,
+  body.mainbackground .tocmenu li > a.seperator { border-color: var(--line); }
+  body.mainbackground .maincontent h1,
+  body.mainbackground .maincontent h2,
+  body.mainbackground .maincontent h3,
+  body.mainbackground .maincontent h4,
+  body.mainbackground .maincontent h5,
+  body.mainbackground .maincontent h6 { color: var(--ink); }
+  body.mainbackground .breadcrumbs li,
+  body.mainbackground .docs-outline a { color: var(--muted); }
+  body.mainbackground .docs-outline a:hover { color: var(--accent); }
+  body.mainbackground .docs-outline a[aria-current="location"] { color: var(--ink); }
+  body.mainbackground hr,
+  body.mainbackground .docs-outline { border-color: var(--line); }
+  body.mainbackground .docs-page-link { background: var(--surface); color: var(--ink); border-color: var(--line); }
+  body.mainbackground .docs-page-direction { color: var(--accent); }
+  body.mainbackground .docs-page-link:hover { border-color: var(--accent); }
+  body.mainbackground .maincontent pre { background: #1b1e22; color: var(--ink); border-color: var(--line); }
+  body.mainbackground .maincontent :not(pre) > code { background: #343940; color: #e2e8ef; }
+  body.mainbackground .maincontent pre code { background: transparent; color: inherit; }
+  body.mainbackground .maincontent .bad-example code { background: #482d32; }
+  body.mainbackground .maincontent .note,
+  body.mainbackground .maincontent .model,
+  body.mainbackground .maincontent .version { background: #2b3240; border-color: #50617b; }
+  body.mainbackground .maincontent .note,
+  body.mainbackground .maincontent .warning { background: #383225; border-color: #827044; }
+  body.mainbackground .maincontent .platform { background: #3c2c30; border-color: #80565e; }
+  body.mainbackground .maincontent .platform a { color: #ffb3bc; }
+  body.mainbackground .maincontent .language { background: #26382f; border-color: #4f7960; }
+  body.mainbackground .maincontent .language a { color: #9edbb4; }
+  body.mainbackground .maincontent .warning a { color: #edc879; }
+  body.mainbackground .markdowntable td { background: #292c30; border-color: var(--line); }
+  body.mainbackground .markdowntable th { background: #353a41; color: var(--ink); border-color: var(--line); }
+  body.docs-modern .docs-table-scroll th { background: #353a41; }
+  body.docs-modern .docs-table-scroll td { background: transparent; }
+  body.docs-modern .docs-table-scroll tbody tr:nth-child(even) td { background: var(--docs-table-stripe); }
+  body.mainbackground blockquote { color: var(--muted); border-color: var(--line); }
+  body.mainbackground .hll { background: #4a4328; }
+  body.mainbackground .brokenlink,
+  body.mainbackground .brokenwikilink { color: #aeb4bd; }
+  body.mainbackground .brokenlink:after,
+  body.mainbackground .brokenwikilink:after { color: #f49b9b; }
+  body.mainbackground ul.tabbernav a:link,
+  body.mainbackground ul.tabbernav a:visited,
+  body.mainbackground ul.tabbernav_members a:link,
+  body.mainbackground ul.tabbernav_members a:visited { color: var(--muted); }
+  body.mainbackground ul.tabbernav li.tabberactive a,
+  body.mainbackground ul.tabbernav_members li.tabbermembers_active a,
+  body.mainbackground ul.tabbernav a:hover,
+  body.mainbackground ul.tabbernav_members a:hover { color: var(--accent); }
+  body.mainbackground .hljs { color: var(--ink); }
+  body.mainbackground .hljs-comment,
+  body.mainbackground .hljs-annotation,
+  body.mainbackground .hljs-template_comment,
+  body.mainbackground .hljs-phpdoc,
+  body.mainbackground .hljs-dartdoc,
+  body.mainbackground .hljs-javadoc,
+  body.mainbackground .hljs-xmlDocTag { color: #9ab68b; }
+  body.mainbackground .hljs-keyword,
+  body.mainbackground .hljs-id,
+  body.mainbackground .hljs-built_in,
+  body.mainbackground .hljs-winutils,
+  body.mainbackground .hljs-command,
+  body.mainbackground .hljs-request,
+  body.mainbackground .hljs-status,
+  body.mainbackground .hljs-variable,
+  body.mainbackground .xml .hljs-tag { color: #92bfff; }
+  body.mainbackground .hljs-string,
+  body.mainbackground .hljs-parent,
+  body.mainbackground .hljs-value,
+  body.mainbackground .hljs-template_tag,
+  body.mainbackground .hljs-addition,
+  body.mainbackground .hljs-flow,
+  body.mainbackground .hljs-stream,
+  body.mainbackground .hljs-date,
+  body.mainbackground .hljs-literal { color: #e9b590; }
+  body.mainbackground .hljs-decorator,
+  body.mainbackground .hljs-preprocessor,
+  body.mainbackground .hljs-pragma,
+  body.mainbackground .hljs-type,
+  body.mainbackground .hljs-typename,
+  body.mainbackground .hljs-attribute,
+  body.mainbackground .userType { color: #82d2ce; }
+  body.mainbackground .hljs-subst { color: var(--ink); }
+  body.mainbackground .hljs-invalid,
+  body.mainbackground .hljs-deletion { color: #ff9da9; }
+  body.mainbackground :focus-visible { outline-color: var(--accent); }
+
+  body.docs-modern .sidenavsearch {
+    background: linear-gradient(to top, #292c30 0%, #292c30e6 15%, transparent 50%),
+      var(--docs-dark-masthead-art, none) var(--docs-dark-masthead-position, center 48%) / var(--docs-dark-masthead-size, cover) no-repeat, #292e35;
+  }
+  body.docs-modern .sidenavsearch .docs-brand,
+  body.docs-modern .topnav .docs-brand { color: #edf0f5; }
+  @media (max-width: 768px) {
+    body.docs-modern .topnav {
+      background: linear-gradient(90deg, #292c30e6, #292c3080),
+        var(--docs-dark-masthead-art, none) center 48% / cover, #292e35;
+    }
+    body.docs-modern .sidenavsearch { background: transparent; }
+  }
+}

@@ -70,21 +70,51 @@
     border-radius: 6px;
     font-size: 15px;
     line-height: 1.35;
-    padding: 5px 9px;
-    /* Nested lists supply the indent. Override the legacy per-level padding. */
-    padding-left: 9px !important;
+    /* Nested lists supply the indent. Override all legacy per-level padding. */
+    padding: 5px 9px !important;
   }
   .tocmenu .toctree-l0 {
     margin-bottom: 5px;
     padding-top: 0;
     border-bottom: 1px solid var(--line);
   }
-  .tocmenu .toctree-l0 a { font-weight: 700; padding-bottom: 9px; padding-inline: 9px; }
+  .tocmenu .toctree-l0 a {
+    font-weight: 700;
+    padding-bottom: 9px;
+    padding-inline: 9px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
   .tocmenu li.current > a { color: var(--ink); font-weight: 650; }
+  /* Reserve both weights so selection cannot change row height or baseline. */
+  .tocmenu .docs-nav-label {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    align-items: baseline;
+  }
+  .tocmenu .docs-nav-label > span {
+    grid-area: 1 / 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .tocmenu .docs-nav-measure[hidden] {
+    display: block;
+    visibility: hidden;
+    pointer-events: none;
+    user-select: none;
+  }
+  .tocmenu .docs-nav-regular { font-weight: 400; }
+  .tocmenu .docs-nav-bold { font-weight: 650; }
   .tocmenu li.current a:hover, .tocmenu a:hover { background: var(--docs-nav-hover, #e9f0f9); color: var(--ink); }
   .tocmenu li.current > a[aria-current="page"] { background: var(--docs-nav-active, #dcecff); color: var(--docs-accent, #104b89); }
   .tocmenu li ul { margin: 2px 0 4px 14px; padding-left: 5px; border-left: 1px solid var(--docs-line, #d5e0ec); }
-  .tocmenu li > a.seperator { margin-bottom: 0; }
+  .tocmenu li > a.seperator {
+    margin-bottom: 6px;
+    border-bottom: 1px solid var(--line);
+  }
 
   .maincontentsection { margin-left: var(--sidebar); background: #fff; }
   .maincontentouter {
@@ -138,6 +168,42 @@
     line-height: 1.55;
   }
   .maincontent pre code { display: block; padding: 0; background: transparent; font-size: inherit; }
+  /* Markdown tables: keep readable columns and scroll within the article. */
+  .docs-table-scroll {
+    max-width: 100%;
+    margin: 20px 0 24px;
+    overflow-x: auto;
+    border: 1px solid var(--line);
+    border-radius: 9px;
+    background: var(--docs-table-body, #fff);
+  }
+  .maincontent .docs-table-scroll > table {
+    width: 100%;
+    margin: 0 !important;
+    border-collapse: separate;
+    border-spacing: 0;
+    font-size: 17px;
+    line-height: 1.5;
+    text-align: left;
+  }
+  .maincontent .docs-table-scroll th,
+  .maincontent .docs-table-scroll td {
+    padding: 11px 14px;
+    border: 0;
+    border-bottom: 1px solid var(--line);
+    background: transparent;
+    vertical-align: top;
+  }
+  .maincontent .docs-table-scroll th {
+    background: var(--surface);
+    color: var(--ink);
+    font-weight: 650;
+  }
+  .maincontent .docs-table-scroll tbody tr:nth-child(even) td { background: var(--docs-table-stripe, #f8fafc); }
+  .maincontent .docs-table-scroll tbody tr:last-child td { border-bottom: 0; }
+  .maincontent .docs-table-scroll :is(th, td) > p { font-size: inherit; line-height: inherit; }
+  .maincontent .docs-table-scroll :is(th, td) > :last-child { margin-bottom: 0; }
+
   .maincontent footer { margin-top: 38px; }
   .docs-pagination { display: flex; gap: 12px; }
   .docs-page-link {
