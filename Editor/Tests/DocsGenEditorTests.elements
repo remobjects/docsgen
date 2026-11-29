@@ -1,0 +1,64 @@
+<?xml version='1.0' encoding='utf-8'?>
+<Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003" DefaultTargets="Build">
+  <PropertyGroup>
+    <ProjectGuid>{1FCED385-8471-4C53-BBE9-F87521302188}</ProjectGuid>
+    <RootNamespace>DocsGen.Editor</RootNamespace>
+    <AssemblyName>DocsGenEditorTests</AssemblyName>
+    <StartupClass>DocsGen.Editor.Tests.EditorTestRunner</StartupClass>
+    <OutputType>Executable</OutputType>
+    <SDK>macOS</SDK>
+    <CreateAppBundle>False</CreateAppBundle>
+    <DeploymentTargetVersion>12.0</DeploymentTargetVersion>
+    <InfoPListFile>../Resources/Info.plist</InfoPListFile>
+    <Configuration Condition="'$(Configuration)' == ''">Debug</Configuration>
+    <OutputPath>bin/$(Configuration)</OutputPath>
+    <ConditionalDefines>FIRE</ConditionalDefines>
+    <CodeSignCertificateName>Developer ID Application: RemObjects Software (24G43Y5373)</CodeSignCertificateName>
+    <CodeSignOptions>--force --deep</CodeSignOptions>
+    <DefaultUses>AppKit;Foundation;CoreGraphics;RemObjects.Elements.RTL;RemObjects.Fire.CodeEditor;RemObjects.Fire.BaseLibrary</DefaultUses>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)' == 'Debug'">
+    <Optimize>False</Optimize>
+    <GenerateDebugInfo>True</GenerateDebugInfo>
+    <EnableAsserts>True</EnableAsserts>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)' == 'Release'">
+    <Optimize>True</Optimize>
+    <GenerateDebugInfo>True</GenerateDebugInfo>
+    <EnableAsserts>False</EnableAsserts>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="rtl" />
+    <Reference Include="Foundation" />
+    <Reference Include="AppKit" />
+    <Reference Include="WebKit" />
+    <Reference Include="CoreGraphics" />
+    <Reference Include="Carbon" />
+    <Reference Include="libToffee">
+      <HintPath>../../../libToffee/Source/bin/Debug/macOS/libToffee.fx</HintPath>
+    </Reference>
+    <Reference Include="libElements">
+      <HintPath>../../../RTL2/Bin/Toffee/macOS/libElements.fx</HintPath>
+    </Reference>
+    <ProjectReference Include="../../../Fire/SharedBaseLibrary/SharedBaseLibrary.macOS.elements">
+      <ProjectFile>../../../Fire/SharedBaseLibrary/SharedBaseLibrary.macOS.elements</ProjectFile>
+      <Project>{F8A2E4F6-C122-4A06-A27B-D77591E674CD}</Project>
+      <HintPath>../../../Fire/Bin/Build/$(Configuration)/macOS/libSharedBaseLibrary.fx</HintPath>
+    </ProjectReference>
+    <ProjectReference Include="../../../Fire/SharedCodeEditor/SharedCodeEditor.macOS.elements">
+      <ProjectFile>../../../Fire/SharedCodeEditor/SharedCodeEditor.macOS.elements</ProjectFile>
+      <Project>{A08656AE-2FC8-461A-8652-139EBB864027}</Project>
+      <HintPath>../../../Fire/Bin/Build/$(Configuration)/macOS/libSharedCodeEditor.fx</HintPath>
+    </ProjectReference>
+    <Reference Include="libEUnit" />
+    <Compile Include="../CorrectionComparison.cs" />
+    <Compile Include="EditorTests.pas" />
+    <Compile Include="DocumentWindowStub.pas" />
+    <Compile Include="../ProjectDocument.myth" />
+    <Compile Include="../ProjectContentView.myth" />
+    <Compile Include="../TextBuffer.myth" />
+    <Compile Include="../FileHistory.myth" />
+    <Compile Include="../ProjectFiles.myth" />
+  </ItemGroup>
+  <Import Project="$(MSBuildExtensionsPath)/RemObjects Software/Elements/RemObjects.Elements.Toffee.targets" />
+</Project>

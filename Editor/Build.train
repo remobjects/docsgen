@@ -1,0 +1,19 @@
+// Run from DocsGen/Editor. Process arguments are passed directly, without a shell.
+var configuration = env["DOCSGEN_EDITOR_CONFIGURATION"] || "Debug";
+var compiler = env["DOCSGEN_EDITOR_EBUILD"] || "../../Elements-develop-myth/Bin/EBuild.dll";
+function quote(value) { return JSON.stringify(value); }
+function build(project) {
+  var output = shell.exec("/usr/bin/env", "dotnet " + quote(compiler) + " " + quote(project) + " --configuration:" + configuration, {capture:true});
+  log(output);
+  if (output.indexOf("built successfully.") < 0 || output.indexOf("failed to build") >= 0) error("Build failed: " + project);
+}
+build("../DocsGen/DocsGen.oxygene");
+build("DocsGenEditor.elements");
+var app = path.resolve("bin/" + configuration + "/macOS/DocsGen Editor.app");
+if (configuration == "Release") {
+  if (!file.exists(path.combine(app, "Contents/embedded.provisionprofile"))) error("Missing DocsGen Editor provisioning profile");
+} else {
+  log(shell.exec("/usr/bin/codesign", "--force --deep --sign " + quote("Developer ID Application: RemObjects Software (24G43Y5373)") + " --identifier com.remobjects.docseditor " + quote(app), {capture:true}));
+}
+log(shell.exec("/usr/bin/codesign", "--verify --deep --strict " + quote(app), {capture:true}));
+log("Built and verified " + app);

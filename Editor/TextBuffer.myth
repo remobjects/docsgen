@@ -1,0 +1,104 @@
+version 1;
+namespace DocsGen.Editor;
+use Foundation;
+use AppKit;
+use RemObjects.Elements.RTL;
+use RemObjects.Fire.CodeEditor;
+
+// A standalone transient snippet starts with a normal linear selection, as Fire's document editor does.
+type EditorSnippet: class extends FCECanvasCodeSnippet {
+  constructor(_text: String!) {
+    inherited.constructor.withTransientCodeSnippet(_text) ~tabSize(4) ~editable(true);
+    self.selectLinearRange(new FBLSelection(0,0,0,0));
+  }
+}
+
+// Each open file retains its editor snippet, undo history, encoding and disk baseline.
+type TextBuffer: class {
+  property Path: String!;
+  property Source: FCECanvasCodeSnippet!;
+  private field _baseline: String!;
+  private field _encoding: Encoding!;
+  private field _bom: Boolean! = false;
+  private field _lineBreak: String! = "\n";
+  private field _bytes: NSData!;
+  property ChangedAt: Double! = 0;
+  property Conflict: Boolean! = false;
+  constructor(_path: String!) throws Exception; {
+    self.Path = _path;
+    readonly var _bytes = assert not null(File.ReadBytes(_path));
+    var _skip: Int32! = 0;
+    self._encoding = Encoding.DetectFromBytes(retained _bytes,out _skip) ?? Encoding.UTF8;
+    self._bom = _skip > 0;
+    readonly var _text = assert not null(self._encoding.GetString(retained _bytes,_skip,(~length(_bytes) as Int32!) - _skip));
+    self._baseline = _text;
+    self._lineBreak = if _text.Contains("\r\n") then "\r\n" else "\n";
+    self._bytes = assert not null(NSData.dataWithContentsOfFile(_path));
+    self.Source = assert not null(new EditorSnippet(self._baseline));
+    self._baseline = assert not null(self.Source.text);
+    self.Source.syntaxDefinition = assert not null(FCESyntaxDefinition.markdownSyntaxDefinition);
+    self.Source.wrapByDefault = true;
+    self.Source.textChangedCallback = new block(borrowed _snippet: FCECanvasCodeSnippet?, _newText: String?) mutates sometimes; throws Exception {
+      self.ChangedAt = NSDate.timeIntervalSinceReferenceDate;
+    };
+  }
+  property Dirty: Boolean! { read { return self.Source.text != self._baseline; } }
+  method CheckDisk(): Boolean! mutates sometimes; throws Exception {
+    readonly var _bytes = NSData.dataWithContentsOfFile(self.Path);
+    if _bytes == null { self.Conflict = true; return false; }
+    if self._bytes.isEqualToData(borrowed assert not null(_bytes)) { return true; }
+    if self.Dirty { self.Conflict = true; return false; }
+    self.Reload();
+    return true;
+  }
+  method Reload() mutates sometimes; throws Exception {
+    readonly var _edit = assert not null(new DiskEdit(self.Path));
+    readonly var _text = _edit.Text;
+    self._encoding = _edit.Encoding; self._bom = _edit.BOM;
+    self._lineBreak = if _text.Contains("\r\n") then "\r\n" else "\n";
+    readonly var _cursor = self.Source.cursor;
+    self.Source.textChangedCallback = new block(borrowed _unused: FCECanvasCodeSnippet?, _value: String?) mutates never {}; self.Source.dispose();
+    self.Source = assert not null(new EditorSnippet(_text as String!));
+    self.Source.syntaxDefinition = assert not null(FCESyntaxDefinition.markdownSyntaxDefinition); self.Source.wrapByDefault = true;
+    self.Source.textChangedCallback = new block(borrowed _snippet: FCECanvasCodeSnippet?, _newText: String?) mutates sometimes; throws Exception { self.ChangedAt = NSDate.timeIntervalSinceReferenceDate; };
+    self.Source.cursor = _cursor;
+    self._baseline = assert not null(self.Source.text);
+    self._bytes = assert not null(NSData.dataWithContentsOfFile(self.Path));
+    self.Conflict = false;
+  }
+  method Save(_interactive: Boolean!): Boolean! mutates sometimes; throws Exception {
+    if not self.CheckDisk() {
+      if not _interactive { return false; }
+      readonly var _alert = assert not null(new NSAlert());
+      _alert.messageText = "The file changed outside DocsGen Editor.";
+      _alert.informativeText = ProjectFiles.Join(assert not null(self.Path),assert not null("\nKeep editing, reload the disk version, or explicitly replace it with your text."));
+      _alert.addButtonWithTitle("Keep Editing"); _alert.addButtonWithTitle("Reload Disk"); _alert.addButtonWithTitle("Replace Disk");
+      readonly var _choice = _alert.runModal();
+      if _choice == NSAlertSecondButtonReturn { self.Reload(); return true; }
+      if _choice != NSAlertThirdButtonReturn { return false; }
+    }
+    if not self.Dirty and not self.Conflict { return true; }
+    readonly var _text = assert not null(self.Source.text);
+    try { DiskEdit.WriteText(self.Path,assert not null(assert not null(_text.Replace("\n",self._lineBreak))),retained self._encoding,self._bom); }
+    catch _error: Exception! { if _interactive { ProjectFiles.ShowError(_error.Message ?? "Cannot save file."); } return false; }
+    self._baseline = _text;
+    self._bytes = assert not null(NSData.dataWithContentsOfFile(self.Path));
+    self.Conflict = false;
+    return true;
+  }
+  method ApplyCorrection(_original: String!, _corrected: String!): Boolean! mutates sometimes; throws Exception {
+    if not self.CheckDisk() or self.Conflict or self.Source.text != _original { return false; }
+    self.Source.selectAll(borrowed self.Source);
+    self.Source.savePasteString(_corrected);
+    return true;
+  }
+  method Find(_term: String!) mutates sometimes {
+    if _term.Length == 0 { return; }
+    self.Source.localSearchTerm = _term;
+    self.Source.findNext(borrowed self.Source);
+  }
+  method Dispose() mutates sometimes; throws Exception {
+    self.Source.textChangedCallback = new block(borrowed _unused: FCECanvasCodeSnippet?, _value: String?) mutates never {};
+    self.Source.dispose();
+  }
+}

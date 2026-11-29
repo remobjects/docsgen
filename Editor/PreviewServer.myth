@@ -1,0 +1,120 @@
+version 1;
+namespace DocsGen.Editor;
+use AppKit;
+use Foundation;
+use RemObjects.Elements.RTL;
+use RemObjects.Fire.BaseLibrary;
+
+type PreviewUpdated: block();
+type PreviewServer: class {
+  private field _task: NSTask?;
+  private field _input: NSPipe?;
+  private field _generation: Int32! = 0;
+  private field _pendingRefresh: Boolean! = false;
+  private field _busy: Boolean! = false;
+  private field _token: String! = assert not null(Guid.NewGuid().ToString());
+  private field _attempt: Int32! = 0;
+  private field _closed: Boolean! = false;
+  private readonly field _root: String!;
+  property BaseURL: String! = "";
+  property Status: String! = "Starting preview…";
+  property Pages: List<JsonObject!>! = assert not null(new List<JsonObject!>());
+  property Updated: PreviewUpdated?;
+  property Ready: Boolean! = false;
+  property Output: String! = "_site";
+  constructor(_root: String!) throws Exception; { self._root = _root; self.Start(); }
+  method Start() mutates sometimes; throws Exception {
+    self.Stop(); self._busy = false; self._pendingRefresh = false; self._closed = false; self._attempt += 1;
+    self.Ready = false; self.Status = "Starting preview…";
+    self.BaseURL = assert not null(#"http://127.0.0.1:{48000 + (~arc4random_uniform(12000) as Int32!)}");
+    readonly var _task = assert not null(new NSTask());
+    readonly var _bundle = assert not null(NSBundle.mainBundle());
+    var _server = assert not null(Path.Combine((assert not null(_bundle.resourcePath) as String!),retained ["Debug/DocsGen-osx-arm64"]));
+    if not _server.FileExists() { _server = assert not null(Path.Combine((assert not null(_bundle.resourcePath) as String!),retained ["Release/DocsGen-osx-arm64"])); }
+    _task.launchPath = _server;
+    readonly var _arguments = assert not null(new List<String!>());
+    _arguments.Add("serve"); _arguments.Add(self._root);
+    _arguments.Add(ProjectFiles.Join("--port=",assert not null(assert not null((assert not null(NSURL.URLWithString(self.BaseURL))).port).stringValue)));
+    _arguments.Add(ProjectFiles.Join("--editor-token=",self._token));
+    _task.arguments = _arguments as NSArray!;
+    self._input = assert not null(new NSPipe()); _task.standardInput = self._input;
+    // Log to a file rather than an undrained pipe, which can block the server.
+    readonly var _log = assert not null(Path.Combine(((assert not null((assert not null(Environment.TempFolder)).FullPath) as String!)),retained [ProjectFiles.Join(assert not null(ProjectFiles.Join(assert not null("DocsGenEditor-"),assert not null(self._token))),assert not null(".log"))]));
+    (assert not null(NSFileManager.defaultManager())).createFileAtPath(_log) ~contents(retained assert not null(new NSData())) ~attributes(retained new NSDictionary());
+    _task.standardOutput = NSFileHandle.fileHandleForWritingAtPath(_log); _task.standardError = _task.standardOutput;
+    self._task = _task;
+    var _error = assert not null(NSError.errorWithDomain("DocsGen.Editor") ~code(0) ~userInfo(retained new NSDictionary()));
+    if not _task.launchAndReturnError(in retained out retained _error) { self.Status = _error?.localizedDescription ?? "Cannot start bundled DocsGen."; }
+  }
+  method Poll() mutates sometimes; throws Exception {
+    if self._closed or self._busy { return; }
+    if not null _task = self._task {
+      if not _task.running {
+        if self._attempt < 4 { self.Start(); } else { self.Status = "Preview stopped. Use Restart Preview; see the DocsGenEditor log in the temporary folder."; }
+        return;
+      }
+    }
+    if not self.Ready { self.Refresh(false); }
+  }
+  method Refresh(_force: Boolean!) mutates sometimes; throws Exception {
+    if self._closed { return; }
+    if self._busy { if _force { self._pendingRefresh = true; } return; }
+    readonly var _generation = self._generation;
+    self._busy = true;
+    readonly var _url = assert not null(NSURL.URLWithString(ProjectFiles.Join(assert not null(ProjectFiles.Join(assert not null(ProjectFiles.Join(assert not null(self.BaseURL),assert not null((if _force then "/__editor/refresh" else "/__editor/manifest")))),assert not null("?token="))),assert not null(self._token))));
+    readonly var _request = assert not null(new NSMutableURLRequest.withURL(borrowed _url));
+    _request.HTTPMethod = if _force then "POST" else "GET";
+    _request.timeoutInterval = 10;
+    readonly var _session = assert not null(NSURLSession.sharedSession());
+    readonly var _download = assert not null(_session.dataTaskWithRequest(borrowed _request) ~completionHandler(retained new block(borrowed _data: NSData?, borrowed _response: NSURLResponse?, borrowed _error: NSError?) mutates sometimes; throws Exception {
+      var _manifest: JsonObject? = null;
+      if _data != null {
+        readonly var _text = assert not null(new NSString.withData(borrowed assert not null(_data)) ~encoding(NSStringEncoding.NSUTF8StringEncoding));
+        _manifest = JsonObject.TryFromString(_text as String?);
+      }
+      readonly var _result = _manifest;
+      SBLDispatch.dispatchAsyncOnUIThread(retained new block mutates sometimes; throws Exception {
+        if _generation != self._generation { return; }
+        self._busy = false;
+        if self._closed { return; }
+        if _result == null { if self.Ready { self.Status = "Preview refresh failed. Use Restart Preview."; } return; }
+        readonly var _pages = _result["pages"] as JsonArray?;
+        if _pages == null { self.Status = "Invalid preview manifest."; return; }
+        self.Pages.RemoveAll();
+        for _page in _pages { match _page { case is JsonObject! as _object => { self.Pages.Add(retained _object); } else => {} } }
+        self.Output = _result["output"]?.StringValue ?? "_site";
+        self.Ready = true; self.Status = "Preview ready";
+        if not null _updated = self.Updated { _updated(); }
+        if self._pendingRefresh { self._pendingRefresh = false; self.Refresh(true); }
+      });
+    }));
+    _download.resume();
+  }
+  method URLFor(_source: String!, _preferred: String?): String? mutates never; throws Exception {
+    var _fallback: String? = null;
+    for _page in self.Pages {
+      if _page["source"]?.StringValue == _source {
+        readonly var _url = ProjectFiles.Join(assert not null(self.BaseURL),assert not null((_page["url"]?.StringValue ?? "/")));
+        if _url == _preferred { return _url; }
+        if _fallback == null or _page["mounted"]?.StringValue == "false" { _fallback = _url; }
+      }
+    }
+    return _fallback;
+  }
+  method SourceFor(borrowed _url: NSURL!): String? mutates never; throws Exception {
+    readonly var _base = assert not null(NSURL.URLWithString(self.BaseURL));
+    if _url.host != _base.host or _url.port != _base.port { return null; }
+    readonly var _path = _url.path ?? "/";
+    for _page in self.Pages {
+      readonly var _target = _page["url"]?.StringValue ?? "";
+      if _path == _target or (ProjectFiles.Join(assert not null(_path),assert not null("/"))) == _target or (ProjectFiles.Join(assert not null(_path),assert not null("index.html"))) == _target or (ProjectFiles.Join(assert not null(_path),assert not null("/index.html"))) == _target { return _page["source"]?.StringValue; }
+    }
+    return null;
+  }
+  method Stop() mutates sometimes; throws Exception {
+    self._closed = true; self._generation += 1; self.Ready = false;
+    if not null _input = self._input { _input.fileHandleForWriting()?.closeFile(); }
+    if not null _task = self._task { if _task.running { _task.terminate(); } }
+    self._task = null; self._input = null;
+  }
+}

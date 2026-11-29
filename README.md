@@ -23,3 +23,36 @@ the sidebar and pagination cards, and `--docs-nav-hover` and
 `--docs-nav-active` to set the sidebar row backgrounds. Relative URLs in those CSS values resolve from
 the project stylesheet. The default theme supplies the navigation, article,
 and page outline.
+
+
+## Conditional shared navigation
+
+A mount can supply flags that apply only to its mounted copy and descendants:
+
+```yaml
+mount: ../Shared/Accounts/ : campfire
+mount: ../Shared/Accounts/ as Accounts/ : elements, publishing
+```
+
+Use `?` on an `index:` or `mount:` entry to require any of its comma-separated
+terms. Prefix a term with `!` to require that flag to be absent:
+
+```yaml
+index: Gemini.md
+index: GitLab.md Custom label ? !brain
+index: GooglePlayConsole.md ? elements,campfire
+mount: ../Media/ : media ? campfire
+```
+
+Flags are case-insensitive. Nested mounts inherit the parent's flags and add
+their own; their conditions are evaluated against the parent flags. Without
+flags, positive terms do not match and negated terms do. `?` and `:` suffixes
+are parsed before display-name overrides; malformed flag lists are errors.
+Excluded mounted pages are omitted from that copy's navigation and output.
+
+For a provider list that follows the filtered navigation, add `nav-group:` to
+each child page and use `{% child_pages "AI Providers" %}` in the parent body.
+The tag emits a level-three heading and links to direct children in that group,
+omitting empty groups. `{% child_pages %}` lists all direct children without
+a group heading. Labels and order follow the navigation entries. An optional
+`nav-note:` on a child adds text after its link in generated lists.

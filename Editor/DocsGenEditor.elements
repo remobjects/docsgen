@@ -1,0 +1,172 @@
+﻿<?xml version="1.0" encoding="utf-8" standalone="yes"?>
+<Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003" DefaultTargets="Build" ToolsVersion="4.0">
+  <PropertyGroup>
+    <ProjectGuid>{E144F576-B2CF-4FA7-8D61-BBD4897F7630}</ProjectGuid>
+    <RootNamespace>DocsGen.Editor</RootNamespace>
+    <AssemblyName>DocsGen Editor</AssemblyName>
+    <BundleIdentifier>com.remobjects.docseditor</BundleIdentifier>
+    <OutputType>Executable</OutputType>
+    <SDK>macOS</SDK>
+    <CreateAppBundle>True</CreateAppBundle>
+    <DeploymentTargetVersion>12.0</DeploymentTargetVersion>
+    <InfoPListFile>Resources/Info.plist</InfoPListFile>
+    <MacIconFile>Resources/App.icns</MacIconFile>
+    <Configuration Condition="'$(Configuration)' == ''">Debug</Configuration>
+    <OutputPath>bin/$(Configuration)</OutputPath>
+    <ConditionalDefines>FIRE</ConditionalDefines>
+    <CodeSignCertificateName>Developer ID Application: RemObjects Software (24G43Y5373)</CodeSignCertificateName>
+    <CodeSignOptions>--force --deep</CodeSignOptions>
+    <DocsGenResourceFolder>../Bin/$(Configuration)</DocsGenResourceFolder>
+    <AdditionalReferencePaths>../../Fire/Bin/Build/$(Configuration)/macOS</AdditionalReferencePaths>
+    <DefaultUses>AppKit;Foundation;CoreGraphics;RemObjects.Elements.RTL;RemObjects.Fire.CodeEditor;RemObjects.Fire.BaseLibrary</DefaultUses>
+    <BundleVersion>0.0.1</BundleVersion>
+    <ProvisioningProfile>ac92dbee-2262-42df-aa25-6b4355cc4501</ProvisioningProfile>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)' == 'Debug'">
+    <ConditionalDefines>FIRE;DEBUG</ConditionalDefines>
+    <Optimize>False</Optimize>
+    <GenerateDebugInfo>True</GenerateDebugInfo>
+    <EnableAsserts>True</EnableAsserts>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)' == 'Release'">
+    <Optimize>True</Optimize>
+    <GenerateDebugInfo>True</GenerateDebugInfo>
+    <EnableAsserts>False</EnableAsserts>
+    <EntitlementsFile>Resources/Release.entitlements</EntitlementsFile>
+    <AdditionalProvisioningProfileFolders>Resources</AdditionalProvisioningProfileFolders>
+    <CreatePackage>True</CreatePackage>
+    <Notarize>True</Notarize>
+    <InstallerCertificateName>Developer ID Installer: RemObjects Software (24G43Y5373)</InstallerCertificateName>
+    <HardenedRuntime>True</HardenedRuntime>
+    <CodeSignOptions>--force</CodeSignOptions>
+    <DocsGenResourceFolder>obj/SignedResources/Release</DocsGenResourceFolder>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="rtl" />
+    <Reference Include="Foundation" />
+    <Reference Include="AppKit" />
+    <Reference Include="WebKit" />
+    <Reference Include="CoreGraphics" />
+    <Reference Include="Carbon" />
+    <Reference Include="libToffee">
+      <HintPath>../../libToffee/Source/bin/Debug/macOS/libToffee.fx</HintPath>
+    </Reference>
+    <Reference Include="libElements">
+      <HintPath>../../RTL2/Bin/Toffee/macOS/libElements.fx</HintPath>
+    </Reference>
+    <ProjectReference Include="../../Fire/SharedBaseLibrary/SharedBaseLibrary.macOS.elements">
+      <ProjectFile>../../Fire/SharedBaseLibrary/SharedBaseLibrary.macOS.elements</ProjectFile>
+      <Project>{F8A2E4F6-C122-4A06-A27B-D77591E674CD}</Project>
+      <HintPath>../../Fire/Bin/Build/$(Configuration)/macOS/libSharedBaseLibrary.fx</HintPath>
+    </ProjectReference>
+    <ProjectReference Include="../../Fire/SharedCodeEditor/SharedCodeEditor.macOS.elements">
+      <ProjectFile>../../Fire/SharedCodeEditor/SharedCodeEditor.macOS.elements</ProjectFile>
+      <Project>{A08656AE-2FC8-461A-8652-139EBB864027}</Project>
+      <HintPath>../../Fire/Bin/Build/$(Configuration)/macOS/libSharedCodeEditor.fx</HintPath>
+    </ProjectReference>
+    <Reference Include="libFireCoreApp">
+      <HintPath>../../Fire/Bin/Build/$(Configuration)/macOS/libFireCoreApp.fx</HintPath>
+    </Reference>
+    <Reference Include="libFireProjectSystem">
+      <HintPath>../../Fire/Bin/Build/$(Configuration)/macOS/libFireProjectSystem.fx</HintPath>
+    </Reference>
+    <Reference Include="libEBuild">
+      <HintPath>../../EBuild/Bin/macOS/libEBuild.fx</HintPath>
+    </Reference>
+    <Reference Include="SSZipArchive">
+      <HintPath>../../EBuild/References/SSZipArchive.fx</HintPath>
+    </Reference>
+    <Reference Include="FoundationModelsWrapper">
+      <HintPath>../../Fire/Dependencies/Wrappers/FoundationModelsWrapper.fx</HintPath>
+    </Reference>
+    <Reference Include="libMarzipanCore">
+      <HintPath>../../Fire/Subtrees/Marzipan/RemObjects.Marzipan.Core/Bin/Debug/macOS/libMarzipanCore.fx</HintPath>
+    </Reference>
+    <Reference Include="libRemObjects.InternetPack">
+      <HintPath>../../internetpack/Bin/Debug/Toffee/macOS/macOS/libRemObjects.InternetPack.fx</HintPath>
+    </Reference>
+    <Reference Include="libElementsMarkdown">
+      <HintPath>../../RTL2.Web/Source/Elements.Markdown/Bin/Debug/macOS/libElementsMarkdown.fx</HintPath>
+    </Reference>
+    <Reference Include="RemObjects.Elements.Serialization">
+      <HintPath>../../RTL2/Bin/Echoes/NETStandard2.0/RemObjects.Elements.Serialization.dll</HintPath>
+    </Reference>
+    <Reference Include="libElementsSQLite">
+      <HintPath>../../SQLite/bin/macOS/libElementsSQLite.fx</HintPath>
+    </Reference>
+    <Reference Include="libEverwood">
+      <HintPath>../../Everwood5/Bin/macOS/libEverwood.fx</HintPath>
+    </Reference>
+    <Reference Include="libsqlite3" />
+    <Reference Include="libxml2" />
+    <Reference Include="Security" />
+    <Reference Include="PDFKit" />
+    <Reference Include="QuickLookUI" />
+    <Reference Include="libSharedCodeBot">
+      <HintPath>../../Fire/Bin/Build/$(Configuration)/macOS/libSharedCodeBot.fx</HintPath>
+    </Reference>
+    <Reference Include="libSharedAccounts">
+      <HintPath>../../Fire/Bin/Build/$(Configuration)/macOS/libSharedAccounts.fx</HintPath>
+    </Reference>
+    <Xib Include="../../Fire/SharedAccounts/AccountsManagerSheet.xib" />
+    <Xib Include="../../Fire/SharedAccounts/ApiKeyBasedLoginSheet.xib" />
+    <Xib Include="../../Fire/SharedAccounts/AccessKeySecretKeyLoginSheet.xib" />
+    <Xib Include="../../Fire/SharedAccounts/UrlBasedLoginSheet.xib" />
+    <Xib Include="../../Fire/SharedAccounts/AppStoreConnectLoginSheet.xib" />
+    <Xib Include="../../Fire/SharedAccounts/GooglePlayLoginSheet.xib" />
+    <Xib Include="../../Fire/SharedBaseLibrary/SBLMessageSheet.xib" />
+    <Xib Include="../../Fire/SharedBaseLibrary/SBLMessageSheetWithAction.xib" />
+    <Xib Include="../../Everwood5/Source/Everwood.UI/EverwoodLiveLoginSheet.xib" />
+    <Compile Include="CodeBotSettings.cs" />
+    <Compile Include="DocsProjectSearch.cs" />
+    <Compile Include="ProjectGitStatus.cs" />
+    <Compile Include="FolderLogos.cs" />
+    <Compile Include="EditorAppearance.cs" />
+    <Xib Include="../../Fire/SharedCoreApp/SearchView.xib" />
+    <Compile Include="SpellSession.cs" />
+    <Compile Include="CorrectionComparison.cs" />
+    <Compile Include="TreeSidebar.myth" />
+    <Compile Include="FileHistory.myth" />
+    <Compile Include="App.myth" />
+    <Compile Include="ProjectDocument.myth" />
+    <Compile Include="ProjectContentView.myth" />
+    <Xib Include="Resources/MainMenu.xib" />
+    <Compile Include="ProjectWindow.myth" />
+    <Compile Include="TextBuffer.myth" />
+    <Compile Include="ProjectFiles.myth" />
+    <Compile Include="PreviewServer.myth" />
+    <AppResource Include="../../Fire/Resources/Project Icons/Tab-Projects-Active.png" />
+    <AppResource Include="../../Fire/Resources/Project Icons/Tab-Projects-Active@2x.png" />
+    <AppResource Include="../../Fire/Resources/Project Icons/Tab-Projects.png" />
+    <AppResource Include="../../Fire/Resources/Project Icons/Tab-Projects@2x.png" />
+    <AppResource Include="../../Fire/Resources/Project Icons/Tab-Search-Active.png" />
+    <AppResource Include="../../Fire/Resources/Project Icons/Tab-Search-Active@2x.png" />
+    <AppResource Include="../../Fire/Resources/Project Icons/Tab-Search.png" />
+    <AppResource Include="../../Fire/Resources/Project Icons/Tab-Search@2x.png" />
+    <AppResource Include="../../Fire/Resources/Project Icons/Tab-Recents-Active.png" />
+    <AppResource Include="../../Fire/Resources/Project Icons/Tab-Recents-Active@2x.png" />
+    <AppResource Include="../../Fire/Resources/Project Icons/Tab-Recents.png" />
+    <AppResource Include="../../Fire/Resources/Project Icons/Tab-Recents@2x.png" />
+    <AppResource Include="../../Fire/Resources/GCJumpBar/GCJumpBarAccessorySeparator.png" />
+    <AppResource Include="../../Fire/Resources/GCJumpBar/GCJumpBarAccessorySeparator@2x.png" />
+    <AppResource Include="Resources/App.icns" />
+    <AppResource Include="$(DocsGenResourceFolder)" />
+  </ItemGroup>
+  <PreBuild Condition="'$(Shell)' == 'sh'"><![CDATA[
+if [ "$(Configuration)" = "Release" ]; then
+  set -eu
+  destination="$(DocsGenResourceFolder)"
+  mkdir -p "$destination"
+  /usr/bin/rsync -a --delete "../Bin/Release/" "$destination/"
+  for binary in DocsGen-osx DocsGen-osx-arm64 libe_sqlite3.dylib runtimes/osx-arm64/native/libe_sqlite3.dylib; do
+    case "$binary" in
+      DocsGen-osx*) set -- --entitlements Resources/PreviewHost.entitlements ;;
+      *) set -- ;;
+    esac
+    /usr/bin/codesign --force --options runtime --timestamp "$@" --sign "$(CodeSignCertificateName)" "$destination/$binary"
+    /usr/bin/codesign --verify --strict "$destination/$binary"
+  done
+fi
+]]></PreBuild>
+  <Import Project="$(MSBuildExtensionsPath)/RemObjects Software/Elements/RemObjects.Elements.Toffee.targets" />
+</Project>

@@ -1,0 +1,652 @@
+version 1;
+namespace DocsGen.Editor;
+use Foundation;
+use AppKit;
+use CoreGraphics;
+use WebKit;
+use RemObjects.Elements.RTL;
+use RemObjects.Fire.CodeEditor;
+use RemObjects.Fire.ControlLibrary;
+use RemObjects.Fire.App;
+use RemObjects.Fire.BaseLibrary;
+use RemObjects.Fire.ProjectSystem;
+
+type NavigationDecision: block(_policy: WKNavigationActionPolicy!);
+
+type FileNode: class extends Node {
+  property Owner: ProjectWindow?;
+  readonly property Path: String!;
+  readonly property Label: String!;
+  readonly property Folder: Boolean!;
+  property Modified: Double!;
+  property Items: List<FileNode!>! = assert not null(new List<FileNode!>());
+  constructor(_path: String!, _name: String!, _folder: Boolean!) throws Exception; { inherited.constructor(); self.Path = _path; self.Label = _name; self.Folder = _folder; self.name = _name;
+    if not null _image = SBLImageStore.imageNamed(if _folder then "Folder-Closed" else "File-Plain") { self.image = _image; }
+    if _folder { if not null _expanded = SBLImageStore.imageNamed("Folder-Open") { self.expandedImage = _expanded; } }
+  }
+  override property ~expandable: Boolean! { read { return self.Folder; } }
+  override property ~canBeRenamed: Boolean! { read { return self.Path.Length > 0 and self.Owner?.Root != self.Path; } }
+  override method ~canBeRenamedTo(_name: String?): Boolean! mutates never {
+    return _name != null and _name.Length > 0 and not _name.Contains("/") and not _name.Contains(":") and not _name.Contains(" ") and not _name.Contains("\t") and not _name.Contains("\n") and not _name.Contains("\r") and not _name.StartsWith(".");
+  }
+  override method ~renameTo(_name: String?): Boolean! mutates sometimes; throws Exception {
+    if not null _owner = self.Owner { if _name != null and self.canBeRenamedTo(_name) { return _owner.RenamePath(self.Path,_name); } }
+    return false;
+  }
+  override property ~contextMenu: Menu? { read { if not null _owner = self.Owner { return _owner.NodeMenu(self.Path); } return null; } }
+
+}
+
+[IBObject]
+type ProjectWindow: class extends NSWindowController implements IGCTabBarDelegate, INSToolbarDelegate, INSWindowDelegate, IWKNavigationDelegate, INSControlTextEditingDelegate, ISBLFileChangeNotificationManagerDelegate, ISBLFolderChangeNotificationManagerDelegate {
+  readonly property Root: String!;
+  readonly property Server: PreviewServer!;
+  private readonly field _tree: SolutionOutlineView!;
+  private readonly field _treeController: DocsTreeController!;
+  private readonly field _search: DocsProjectSearch!;
+  private readonly field _fileScroll: NSScrollView!;
+  private readonly field _tabs: GCTabBar!;
+  private field _showRecents: Boolean! = false;
+  private readonly field _trail: List<String!>! = assert not null(new List<String!>());
+  private field _trailIndex: Int32! = -1;
+  private field _history: List<String!>! = assert not null(new List<String!>());
+  private readonly field _filter: NSSearchField!;
+  private readonly field _canvas: FCESingleEditorCanvas!;
+  private readonly field _web: WKWebView!;
+  private readonly field _status: NSTextField!;
+  private readonly field _sidebarSplit: NSSplitView!;
+  private readonly field _previewSplit: NSSplitView!;
+  private readonly field _image: NSImageView!;
+  private field _nodes: List<FileNode!>! = assert not null(new List<FileNode!>());
+  private field _buffers: List<TextBuffer!>! = assert not null(new List<TextBuffer!>());
+  private field _imagePath: String?;
+  private field _active: TextBuffer?;
+  private field _timer: NSTimer?;
+  private field _preferred: String?;
+  private field _selectedPath: String?;
+  private field _contextPath: String?;
+  private field _selectionSync: Boolean! = false;
+  private field _refreshNeeded: Boolean! = false;
+  private readonly field _watcher: SBLFileChangeNotificationManager! = assert not null(new SBLFileChangeNotificationManager());
+  private field _filesystemDirty: Boolean! = false;
+  private field _filesystemChangedAt: Double! = 0;
+  private readonly field _logos: FolderLogos! = assert not null(new FolderLogos());
+  private field _git: ProjectGitStatus! = assert not null(new ProjectGitStatus());
+  private field _lastScan: Double! = 0;
+  private field _treeStamp: String! = "";
+  private field _scroll: Double! = 0;
+  private field _restoreScroll: Boolean! = false;
+  private field _checking: Boolean! = false;
+  property Closed: Boolean! = false;
+  constructor(_root: String!) throws Exception; {
+    readonly var _window = assert not null(new NSWindow.withContentRect(CGRectMake(100,100,1440,900)) ~styleMask((15 as NSWindowStyleMask!)) ~backing(NSBackingStoreType.Buffered) ~defer(false));
+    inherited.constructor.withWindow(retained _window);
+    self.Root = _root; _window.title = ProjectFiles.Name(_root); _window.tabbingIdentifier = "DocsGenProjects"; _window.tabbingMode = NSWindowTabbingMode.Automatic;
+    _window.minSize = NSMakeSize(850,500); _window.delegate = self; _window.setFrameAutosaveName(ProjectFiles.Join(assert not null("DocsGen-"),assert not null(_root)));
+    readonly var _toolbar = assert not null(new NSToolbar.withIdentifier("DocsGenEditor"));
+    _toolbar.delegate = self;
+    _window.toolbar = _toolbar;
+    readonly var _content = assert not null(new ProjectContentView.withFrame(assert not null(_window.contentView).bounds));
+    _window.contentView = _content;
+    assert not null(FCECodeEditorSettings.sharedInstance).fixTheme(retained assert not null(_content.effectiveAppearance));
+    self._status = assert not null(new NSTextField.withFrame(CGRectMake(8,3,_content.bounds.size.width-16,22))); self._status.editable = false; self._status.bezeled = false; self._status.drawsBackground = false;
+    self._status.autoresizingMask = NSAutoresizingMaskOptions.NSViewWidthSizable; _content.addSubview(retained self._status);
+    self._sidebarSplit = assert not null(new NSSplitView.withFrame(CGRectMake(0,28,_content.bounds.size.width,_content.bounds.size.height-28))); self._sidebarSplit.vertical = true; self._sidebarSplit.dividerStyle = NSSplitViewDividerStyle.Thin;
+    self._sidebarSplit.autoresizingMask = (18 as NSAutoresizingMaskOptions!);
+    self._sidebarSplit.autosaveName = ProjectFiles.Join(assert not null("Sidebar-"),assert not null(_root)); _content.addSubview(retained self._sidebarSplit);
+    readonly var _sidebar = assert not null(new NSVisualEffectView.withFrame(CGRectMake(0,0,260,872))); _sidebar.material = NSVisualEffectMaterial.Sidebar; _sidebar.blendingMode = NSVisualEffectBlendingMode.BehindWindow; self._sidebarSplit.addSubview(retained _sidebar);
+    self._filter = assert not null(new NSSearchField.withFrame(CGRectMake(8,8,244,26))); self._filter.placeholderString = "Filter files"; self._filter.sendsSearchStringImmediately = true; self._filter.target = self; self._filter.action = selector(filterChanged:);
+    self._filter.autoresizingMask = NSAutoresizingMaskOptions.NSViewWidthSizable; _sidebar.addSubview(retained self._filter);
+    readonly var _scroll = assert not null(new NSScrollView.withFrame(CGRectMake(0,42,260,808))); _scroll.hasVerticalScroller = true; self._fileScroll = _scroll;
+    _scroll.autoresizingMask = (18 as NSAutoresizingMaskOptions!);
+    self._tree = assert not null(new SolutionOutlineView.withFrame(_scroll.bounds));
+    self._tree.autoresizingMask = NSAutoresizingMaskOptions.NSViewWidthSizable;
+    self._tree.columnAutoresizingStyle = NSTableViewColumnAutoresizingStyle.FirstColumnOnlyAutoresizingStyle;
+    readonly var _column = assert not null(new NSTableColumn.withIdentifier("Files")); _column.title = "Documentation";
+    _column.minWidth = 16; _column.width = _scroll.contentSize.width;
+    _column.resizingMask = NSTableColumnResizingOptions.AutoresizingMask;
+    self._tree.addTableColumn(retained _column); self._tree.outlineTableColumn = _column; self._tree.headerView = null;
+    readonly var _cell = assert not null(new ImageAndTextCell()); _cell.sidebarStyle = true; _column.dataCell = _cell;
+    self._treeController = assert not null(new DocsTreeController()); self._treeController.Owner = self; self._treeController.outlineView = self._tree;
+    self._tree.backgroundColor = assert not null(NSColor.clearColor); self._tree.indentationPerLevel = 14;
+    self._tree.focusRingType = NSFocusRingType.None; _scroll.drawsBackground = false;
+    self._tabs = assert not null(new GCTabBar.withFrame(CGRectMake(0,850,260,22)));
+    self._tabs.autoresizingMask = (10 as NSAutoresizingMaskOptions!);
+    self._tabs.isInNavigationPanel = true;
+    readonly var _modern = assert not null(NSProcessInfo.processInfo).operatingSystemVersion.majorVersion >= 26;
+    self._tabs.alwaysDrawBackground = _modern;
+    if _modern {
+      self._tabs.backgroundColor = assert not null(NSColor.windowBackgroundColor);
+      self._tabs.grooveColor = assert not null(NSColor.separatorColor);
+    }
+    readonly var _icons = assert not null(new List<String!>());
+    _icons.Add(if _modern then "house" else "Tab-Projects");
+    _icons.Add(if _modern then "clock" else "Tab-Recents");
+    _icons.Add(if _modern then "magnifyingglass" else "Tab-Search");
+    self._tabs.tabItems = _icons as NSArray!; self._tabs.delegate = self;
+    _sidebar.addSubview(retained self._tabs);
+
+    self._tree.registerForDraggedTypes(retained (assert not null(NSArray.arrayWithObject(retained ("com.remobjects.docsgen.path" as NSObject!)))));
+    self._tree.setDraggingSourceOperationMask(NSDragOperation.Move) ~forLocal(true);
+    _scroll.documentView = self._tree; _sidebar.addSubview(retained _scroll);
+    readonly var _detail = assert not null(new NSView.withFrame(CGRectMake(0,0,1179,872))); readonly var _host = assert not null(new NSView.withFrame(_detail.frame));
+    self._sidebarSplit.addSubview(retained _host); _detail.autoresizingMask = (18 as NSAutoresizingMaskOptions!); _host.addSubview(retained _detail);
+    self._previewSplit = assert not null(new NSSplitView.withFrame(_detail.bounds)); self._previewSplit.autoresizingMask = (18 as NSAutoresizingMaskOptions!); self._previewSplit.vertical = true; self._previewSplit.dividerStyle = NSSplitViewDividerStyle.Thin;
+    self._previewSplit.autosaveName = ProjectFiles.Join(assert not null("Preview-"),assert not null(_root)); _detail.addSubview(retained self._previewSplit);
+    self._canvas = assert not null(new FCESingleEditorCanvas.withFrame(CGRectMake(0,0,589,872))); self._previewSplit.addSubview(retained self._canvas);
+    self._web = assert not null(new WKWebView.withFrame(CGRectMake(0,0,589,872)) ~configuration(retained assert not null(new WKWebViewConfiguration()))); self._web.navigationDelegate = self;
+    self._previewSplit.addSubview(retained self._web);
+    self._image = assert not null(new NSImageView.withFrame(_detail.bounds)); self._image.imageScaling = NSImageScaling.ImageScaleProportionallyUpOrDown;
+    self._image.autoresizingMask = (18 as NSAutoresizingMaskOptions!); self._image.hidden = true; _detail.addSubview(retained self._image);
+    self._sidebarSplit.adjustSubviews(); self._previewSplit.adjustSubviews();
+    self._tree.sizeLastColumnToFit();
+    self.Server = assert not null(new PreviewServer(_root));
+    self._search = assert not null(new DocsProjectSearch(_root,borrowed _sidebar,borrowed _detail,retained new block(_path: String?, _line: Int32!, _offset: Int32!, _count: Int32!) mutates sometimes; throws Exception {
+      if _path != null and self.OpenFile(_path,false,false) and _line >= 0 {
+        self._search.selectMatch(_line,_offset,_count);
+      }
+    }));
+    self._search.selectResults = new block mutates sometimes; throws Exception { self.findInProject(null); };
+    self.Server.Updated = new block mutates sometimes; throws Exception {
+      self.RebuildTree(); self.NavigatePreview(true); self._refreshNeeded = false;
+    };
+    self.RebuildTree();
+    readonly var _defaults = assert not null(NSUserDefaults.standardUserDefaults());
+    if not null _visits = _defaults.arrayForKey(ProjectFiles.Join("History-",_root)) {
+      for _value in _visits {
+        match _value { case is NSString! as _text => {
+          readonly var _path = _text as String!;
+          if ProjectFiles.Inside(ProjectFiles.Canonical(_path),_root) and _path.FileExists() {
+            self._history.Add(_path);
+          }
+        } else => {} }
+      }
+    }
+    self._showRecents = _defaults.boolForKey(ProjectFiles.Join("Recents-",_root));
+    readonly var _last = _defaults.stringForKey(assert not null(ProjectFiles.Join(assert not null("Active-"),assert not null(_root)))) as String?;
+    self.OpenFile(if _last != null and _last.FileExists() then _last as String! else assert not null(Path.Combine(_root,retained ["index.md"])),false,true);
+    self._watcher.delegate = self; self._watcher.folderDelegate = self; self._watcher.addFolderPath(self.Root);
+    self._timer = NSTimer.scheduledTimerWithTimeInterval(0.2) ~target(retained self) ~selector(copied selector(tick:)) ~userInfo(null) ~repeats(true);
+  }
+  method ~toolbarDefaultItemIdentifiers(borrowed _toolbar: NSToolbar!): retained NSArray<NSToolbarItemIdentifier!>! mutates never {
+    readonly var _ids = assert not null(new NSMutableArray<NSToolbarItemIdentifier!>());
+    _ids.addObject("Appearance"); _ids.addObject("Spellcheck"); return _ids;
+  }
+  method ~toolbarAllowedItemIdentifiers(borrowed _toolbar: NSToolbar!): retained NSArray<NSToolbarItemIdentifier!>! mutates never {
+    return self.toolbarDefaultItemIdentifiers(borrowed _toolbar);
+  }
+  method ~toolbar(borrowed _toolbar: NSToolbar!) ~itemForItemIdentifier(_id: String!) ~willBeInsertedIntoToolbar(_insert: Boolean!): retained NSToolbarItem? mutates never {
+    if _id == "Appearance" {
+      readonly var _item = assert not null(new NSToolbarItem.withItemIdentifier(_id));
+      EditorAppearance.configure(retained _item);
+      _item.target = self; _item.action = selector(cycleAppearance:);
+      return _item;
+    }
+    if _id != "Spellcheck" { return null; }
+    readonly var _item = assert not null(new NSToolbarItem.withItemIdentifier(_id));
+    _item.label = "Spellcheck"; _item.paletteLabel = "Spellcheck";
+    _item.toolTip = "Check this page for spelling and grammar errors";
+    _item.image = NSImage.imageWithSystemSymbolName("textformat.abc") ~accessibilityDescription("Spellcheck");
+    _item.target = self; _item.action = selector(spellcheck:);
+    return _item;
+  }
+  method ~cycleAppearance(borrowed _sender: NSObject?) mutates never { EditorAppearance.cycle(); }
+  method ~validateToolbarItem(borrowed _item: NSToolbarItem!): Boolean! mutates never; throws Exception {
+    if _item.itemIdentifier == "Appearance" { return true; }
+    if not null _buffer = self._active { return not self._checking and assert not null(_buffer.Path.ToLower()).EndsWith(".md"); }
+    return false;
+  }
+  method ~spellcheck(borrowed _sender: NSObject?) mutates sometimes; throws Exception {
+    if self._checking or self.Closed { return; }
+    if not null _buffer = self._active {
+      if not assert not null(_buffer.Path.ToLower()).EndsWith(".md") { return; }
+      readonly var _text = assert not null(_buffer.Source.text);
+      if _text.Length == 0 { return; }
+      readonly var _path = _buffer.Path;
+      self._checking = true;
+      try {
+        SpellSession.check(_text,retained new block(_fixed: String?, _error: String?) mutates sometimes; throws Exception {
+          self._checking = false;
+          if self.Closed { return; }
+          if _error != null { ProjectFiles.ShowError(_error); return; }
+          if _fixed == null { return; }
+          if not null _edit = CorrectionComparison.proposedEdit(_text,_fixed) {
+            self.ReviewCorrection(retained _buffer,_path,_text,_edit);
+          }
+        });
+      } catch _failure: Exception! {
+        self._checking = false; ProjectFiles.ShowError(_failure.Message ?? "Spellcheck failed.");
+      }
+    }
+  }
+  method ReviewCorrection(retained _buffer: TextBuffer!, _path: String!, _text: String!, _fixed: String!) mutates sometimes; throws Exception {
+    readonly var _name = ProjectFiles.Name(_path);
+    readonly var _diff = CorrectionComparison.create(CGRectMake(0,0,860,450),_path,_text,_fixed);
+    readonly var _sheet = assert not null(new NSAlert());
+    _sheet.messageText = ProjectFiles.Join("Review Spellcheck — ",_name);
+    _sheet.accessoryView = _diff; _sheet.addButtonWithTitle("Approve"); _sheet.addButtonWithTitle("Reject");
+    _sheet.beginSheetModalForWindow(retained assert not null(self.window)) ~completionHandler(retained new block(_result: NSModalResponse!) mutates sometimes; throws Exception {
+      if self.Closed or _result != NSAlertFirstButtonReturn { return; }
+      if not self._buffers.Contains(borrowed _buffer) or _buffer.Path != _path or not _buffer.ApplyCorrection(_text,_fixed) {
+        ProjectFiles.ShowError("The page changed during spellcheck. Run spellcheck again to review the current text."); return;
+      }
+      if _buffer.Save(false) { self.Server.Refresh(true); }
+    });
+  }
+  method DefaultsKey(_suffix: String!): String! mutates never; throws Exception { return ProjectFiles.Join(assert not null(ProjectFiles.Join(assert not null(_suffix),assert not null("-"))),assert not null(self.Root)); }
+  method Remember() mutates never; throws Exception {
+    readonly var _defaults = assert not null(NSUserDefaults.standardUserDefaults());
+    _defaults.setObject(retained (self._history as NSArray!)) ~forKey(ProjectFiles.Join("History-",self.Root));
+    _defaults.setBool(self._showRecents) ~forKey(ProjectFiles.Join("Recents-",self.Root));
+    if not null _path = self._active?.Path ?? self._imagePath { _defaults.setObject(_path) ~forKey(ProjectFiles.Join("Active-",self.Root)); }
+
+  }
+  method Shutdown() mutates sometimes; throws Exception {
+    self._search.shutdown(); self.Remember(); self._watcher.removeAllPaths();
+    for _node in self._nodes { self.ClearOwners(borrowed _node); } self._treeController.Owner = null; self._treeController.Roots.RemoveAll(); self._nodes.RemoveAll(); self.Closed = true; self._timer?.invalidate(); self._timer = null; self.Server.Updated = null; self.Server.Stop(); self._web.navigationDelegate = null; self._web.stopLoading();
+     for _buffer in self._buffers { _buffer.Dispose(); } self._buffers.RemoveAll();
+  }
+  method SaveAll(_interactive: Boolean!): Boolean! mutates sometimes; throws Exception {
+    for _buffer in self._buffers { if not _buffer.Save(_interactive) { return false; } }
+    return true;
+  }
+  method ~windowShouldClose(borrowed _sender: NSObject!): Boolean! mutates sometimes; throws Exception {
+    if not self.SaveAll(true) { return false; } self.Shutdown(); return true;
+  }
+  method ~windowDidResignKey(borrowed _notification: NSNotification!) mutates sometimes; throws Exception { self.SaveAll(false); }
+  method ~tick(borrowed _timer: NSTimer!) mutates sometimes; throws Exception {
+    if self.Closed { return; }
+    if assert not null(self.window).isKeyWindow {
+      self._git.refresh(self.Root,self.Server.Output,retained new block mutates sometimes; throws Exception { if not self.Closed { self.RebuildTree(); } });
+    }
+    self.Server.Poll(); readonly var _now = NSDate.timeIntervalSinceReferenceDate;
+    readonly var _restoreEditorFocus = assert not null(self.window).firstResponder == self._canvas.code;
+    var _saved = false;
+    try {
+      for _buffer in self._buffers {
+        if _buffer.Dirty and _now - _buffer.ChangedAt >= 0.35 { if _buffer.Save(false) { _saved = true; } }
+      }
+      if _now - self._lastScan > 1 {
+        for _buffer in self._buffers { _buffer.CheckDisk(); }
+        self._lastScan = _now; if self._showRecents { self.RebuildTree(); }
+      }
+    } catch _error: Exception! { self._status.stringValue = _error.Message ?? "File observation failed."; return; }
+    if self._filesystemDirty and _now - self._filesystemChangedAt >= 0.35 {
+      self._filesystemDirty = false; self.RebuildTree(); _saved = true;
+    }
+    self._search.refresh(retained self._buffers,self.Server.Output,_saved);
+    if _saved { self._refreshNeeded = true; self.Server.Refresh(true); }
+    var _dirty = false; var _conflict = false;
+    for _buffer in self._buffers { if _buffer.Dirty { _dirty = true; } if _buffer.Conflict { _conflict = true; } }
+    assert not null(self.window).documentEdited = _dirty;
+    if not null _active = self._active { if self._canvas.code != _active.Source { self._canvas.code = _active.Source; self._search.changeSnippet(borrowed _active.Source); if _restoreEditorFocus { self._canvas.activateElement(retained _active.Source); } self.Server.Refresh(true); } }
+    self._status.stringValue = if _conflict then "External change or missing file — Command-S to resolve; your editor text is preserved." else self.Server.Status;
+    if self._checking { self._status.stringValue = "Checking spelling and grammar…"; }
+    if not self._checking and not _conflict and self.Server.Ready { if not null _active = self._active { if self.Server.URLFor(_active.Path,self._preferred) == null { self._status.stringValue = "This file has no rendered DocsGen page."; } } }
+    if not null _active = self._active {
+      readonly var _focused = assert not null(self.window).firstResponder;
+      if _active.Dirty and _focused != _active.Source and _focused != self._canvas { _active.Save(false); }
+    }
+  }
+  method FileChanged(_path: String?) mutates sometimes; throws Exception {
+    if self.Closed or _path == null { return; }
+    readonly var _canonical = ProjectFiles.Canonical(_path);
+    readonly var _output = assert not null(Path.Combine(self.Root,retained [self.Server.Output]));
+    if ProjectFiles.Inside(_canonical,_output) or _canonical.Contains("/.") { return; }
+    self._filesystemDirty = true; self._filesystemChangedAt = NSDate.timeIntervalSinceReferenceDate;
+  }
+  method ~fileAtPathChanged(_path: String?) mutates sometimes; throws Exception { self.FileChanged(_path); }
+  method ~fileAtPathWasDeleted(_path: String?) mutates sometimes; throws Exception { self.FileChanged(_path); }
+  method ~folderContentsChangedAtPath(_path: String?) mutates sometimes; throws Exception { self.FileChanged(_path); }
+  method ~saveDocument(borrowed _sender: NSObject?) mutates sometimes; throws Exception {
+    try { if self.SaveAll(true) { self._refreshNeeded = true; self.Server.Refresh(true); } } catch _error: Exception! { ProjectFiles.ShowError(_error.Message ?? "Save failed."); }
+  }
+  method ~restartPreview(borrowed _sender: NSObject?) mutates sometimes; throws Exception { self.Server.Start(); }
+  method ~previewBack(borrowed _sender: NSObject?) mutates sometimes; throws Exception { self._web.goBack(); }
+  method ~previewForward(borrowed _sender: NSObject?) mutates sometimes; throws Exception { self._web.goForward(); }
+  method ~previousSibling(borrowed _sender: NSObject?) mutates sometimes; throws Exception { self.NavigateSibling(-1); }
+  method ~nextSibling(borrowed _sender: NSObject?) mutates sometimes; throws Exception { self.NavigateSibling(1); }
+  method ~previousVisit(borrowed _sender: NSObject?) mutates sometimes; throws Exception { self.NavigateVisit(-1); }
+  method ~nextVisit(borrowed _sender: NSObject?) mutates sometimes; throws Exception { self.NavigateVisit(1); }
+
+  method NavigateSibling(_step: Int32!) mutates sometimes; throws Exception {
+    if not null _path = self._active?.Path ?? self._imagePath {
+      readonly var _parent = ProjectFiles.Parent(_path);
+      readonly var _names = self.SortedNames(_parent);
+      if _names == null { return; }
+      var _index = _names.indexOfObject(ProjectFiles.Name(_path)) as Int32!;
+      if _index < 0 or _index >= (_names.count as Int32!) { return; }
+      _index += _step;
+      while _index >= 0 and _index < (_names.count as Int32!) {
+        readonly var _name = assert not null(_names[_index as NSUInteger!] as String?);
+        readonly var _candidate = assert not null(Path.Combine(_parent,retained [_name]));
+        if not _name.StartsWith(".") and _name != "node_modules" and _candidate.FileExists() and ProjectFiles.Canonical(_candidate) == _candidate {
+          self.OpenFile(_candidate,false,assert not null(self.window).firstResponder == self._canvas.code); return;
+        }
+        _index += _step;
+      }
+    }
+  }
+  method NavigateVisit(_step: Int32!) mutates sometimes; throws Exception {
+    var _index = self._trailIndex + _step;
+    while _index >= 0 and _index < self._trail.Count {
+      readonly var _path = assert not null(self._trail[_index]);
+      if _path.FileExists() and _path != (self._active?.Path ?? self._imagePath) {
+        readonly var _previous = self._trailIndex;
+        self._trailIndex = _index;
+        if not self.OpenFile(_path,false,assert not null(self.window).firstResponder == self._canvas.code) { self._trailIndex = _previous; }
+        return;
+      }
+      _index += _step;
+    }
+  }
+  method OpenFile(_requestedPath: String!, _fromBrowser: Boolean!, _activate: Boolean!): Boolean! mutates sometimes; throws Exception {
+    try {
+      readonly var _selection = ProjectFiles.Canonical(_requestedPath);
+      var _path = _selection;
+      if _selection.FolderExists() {
+        _path = assert not null(Path.Combine(_selection,retained ["index.md"]));
+        if not _path.FileExists() { self._selectedPath = _selection; return true; }
+        _path = ProjectFiles.Canonical(_path);
+      }
+      ProjectFiles.Validate(_path,self.Root);
+      if not self.SaveAll(true) { return false; }
+      readonly var _extension = assert not null((assert not null((_path as NSString!).pathExtension) as String!).ToLower());
+      if _extension == "png" or _extension == "jpg" or _extension == "jpeg" or _extension == "gif" or _extension == "webp" or _extension == "pdf" or _extension == "icns" {
+        self._image.image = assert not null(new NSImage.withContentsOfFile(_path));
+        self._imagePath = _path; self._active = null; self._previewSplit.hidden = true; self._image.hidden = false;
+        self._web.stopLoading(); self._restoreScroll = false;
+      } else {
+        var _buffer: TextBuffer? = null;
+        for _open in self._buffers { if _open.Path == _path { _buffer = _open; break; } }
+        if _buffer == null { _buffer = assert not null(new TextBuffer(_path)); self._buffers.Add(retained assert not null(_buffer)); }
+        self._imagePath = null; self._active = _buffer; self._image.hidden = true; self._image.image = null; self._previewSplit.hidden = false; self._canvas.code = assert not null(_buffer).Source;
+        if _activate { self._canvas.activateElement(retained assert not null(_buffer).Source); }
+      }
+      assert not null(self.window).subtitle = ProjectFiles.Relative(self.Root,_path);
+      if not _fromBrowser { self._preferred = null; self.NavigatePreview(false); }
+      self._search.changeSnippet(borrowed self._active?.Source);
+      self._selectedPath = _selection; self.RecordVisit(_path); self.RebuildTree(); self.SelectPath(_selection); return true;
+    } catch _error: Exception! { ProjectFiles.ShowError(_error.Message ?? "Cannot open file."); return false; }
+  }
+  method NavigatePreview(_reload: Boolean!) mutates sometimes; throws Exception {
+    readonly var _active = self._active; if _active == null or not self.Server.Ready { return; }
+    readonly var _target = self.Server.URLFor(_active.Path,self._preferred);
+    if _target == null { self._status.stringValue = "No rendered DocsGen page for this file."; return; }
+    readonly var _current = self._web.URL?.absoluteString as String?;
+    if _current == _target and not _reload { return; }
+    self._preferred = _target;
+    if _reload and _current != null and _current.StartsWith(_target) {
+      self._web.evaluateJavaScript("window.scrollY") ~completionHandler(retained new block(borrowed _value: NSObject?, borrowed _error: NSError?) mutates sometimes; throws Exception {
+        if self._active != _active { return; }
+        match _value { case is NSNumber! as _number => { self._scroll = _number.doubleValue; self._restoreScroll = true; } else => {} }
+        self._web.reload();
+      });
+    } else { self._web.loadRequest(retained assert not null(new NSURLRequest.withURL(retained assert not null(NSURL.URLWithString(_target))))); }
+  }
+  method ~webView(borrowed _web: WKWebView!) ~didFinishNavigation(borrowed _navigation: WKNavigation?) mutates sometimes; throws Exception {
+    if self._active == null { return; }
+    if self._restoreScroll { self._restoreScroll = false; _web.evaluateJavaScript(assert not null(#"window.scrollTo(0,{self._scroll})")) ~completionHandler(retained new block(borrowed _value: NSObject?, borrowed _error: NSError?) mutates never {}); }
+    if not null _url = _web.URL {
+      if not null _source = self.Server.SourceFor(borrowed _url) {
+        self._preferred = _url.absoluteString; if self._active?.Path != _source { self.OpenFile(_source,true,false); }
+      }
+    }
+  }
+  method ~webView(borrowed _web: WKWebView!) ~decidePolicyForNavigationAction(borrowed _action: WKNavigationAction!) ~decisionHandler(retained _handler: NavigationDecision!) mutates sometimes; throws Exception {
+    readonly var _url = _action.request?.URL;
+    if _url != null and (_action.targetFrame?.mainFrame ?? true) {
+      if not (assert not null(_url.absoluteString) as String!).StartsWith(ProjectFiles.Join(assert not null(self.Server.BaseURL),assert not null("/"))) {
+        (assert not null(NSWorkspace.sharedWorkspace())).openURL(borrowed _url); _handler(WKNavigationActionPolicy.Cancel); return;
+      }
+      if not self.SaveAll(true) { _handler(WKNavigationActionPolicy.Cancel); return; }
+    }
+    _handler(WKNavigationActionPolicy.Allow);
+  }
+  method SortedNames(_folder: String!): retained NSArray? mutates never; throws Exception {
+    var _error = assert not null(NSError.errorWithDomain("DocsGen.Editor") ~code(0) ~userInfo(retained new NSDictionary()));
+    readonly var _names = assert not null(NSFileManager.defaultManager).contentsOfDirectoryAtPath(copied _folder) ~error(in retained out retained _error);
+    return _names?.sortedArrayUsingSelector(copied selector(localizedStandardCompare:));
+  }
+  method BuildNode(_path: String!, _filter: String!): retained FileNode? mutates sometimes; throws Exception {
+    if ProjectFiles.Canonical(_path) != _path { return null; }
+    readonly var _name = ProjectFiles.Name(_path);
+    if _name.StartsWith(".") or _name == "node_modules" or ProjectFiles.Inside(_path,assert not null(Path.Combine(self.Root,retained [self.Server.Output]))) or not ProjectFiles.Inside(ProjectFiles.Canonical(_path),self.Root) { return null; }
+    readonly var _folder = _path.FolderExists(); readonly var _node = assert not null(new FileNode(_path,_name,_folder)); _node.Owner = self;
+    if not _folder { if not null _suffix = self._git.suffixForPath(_path) { _node.suffix = _suffix; } }
+    if _folder {
+      if not null _logo = self._logos.imageFor(_path,self.Root) {
+        _node.image = _logo; _node.expandedImage = _logo;
+      }
+      if not null _names = self.SortedNames(_path) {
+        for _entry in _names {
+          readonly var _child = assert not null(Path.Combine(_path,retained [assert not null(_entry as String?)]));
+          if not null _item = self.BuildNode(_child,_filter) { _node.Items.Add(retained _item); }
+        }
+      }
+    }
+    if _filter.Length > 0 and not assert not null(_name.ToLower()).Contains(_filter) and _node.Items.Count == 0 { return null; }
+    return _node;
+  }
+  method RebuildTree() mutates sometimes; throws Exception {
+    readonly var _filter = assert not null((assert not null(self._filter.stringValue) as String!).ToLower());
+    readonly var _next = assert not null(new List<FileNode!>());
+    if self._showRecents {
+      readonly var _labels: String![]! = ["Just Now","Past 15 mins","Past Hour","Today","Yesterday","This Week","Last Week","This Month","Last Month and Older"];
+      readonly var _groups = assert not null(new List<FileNode!>());
+      for _label in _labels {
+        readonly var _group = assert not null(new FileNode("",_label,true));
+        if not null _icon = SBLImageStore.imageNamed("Recents") { _group.image = _icon; _group.expandedImage = _icon; }
+        _groups.Add(retained _group);
+      }
+      readonly var _now = NSDate.timeIntervalSinceReferenceDate;
+      for _path in self._history {
+        var _error = assert not null(NSError.errorWithDomain("DocsGen.Editor") ~code(0) ~userInfo(retained new NSDictionary()));
+        readonly var _attributes = assert not null(NSFileManager.defaultManager).attributesOfItemAtPath(copied _path) ~error(in retained out retained _error);
+        if not null _date = _attributes?.fileModificationDate {
+          if not null _node = self.BuildNode(_path,_filter) {
+            _node.Modified = _date.timeIntervalSinceReferenceDate;
+            readonly var _items = assert not null(_groups[RecentVisit.Bucket(_node.Modified,_now)]).Items;
+            var _index = 0;
+            while _index < _items.Count {
+              readonly var _other = assert not null(_items[_index]);
+              if _node.Modified > _other.Modified or (_node.Modified == _other.Modified and (_path as NSString!).compare(_other.Path) == NSComparisonResult.OrderedAscending) { break; }
+              _index += 1;
+            }
+            _items.Insert(_index,retained _node);
+          }
+        }
+      }
+      for _group in _groups { if _group.Items.Count > 0 { _next.Add(retained _group); } }
+    } else {
+      if not null _root = self.BuildNode(self.Root,_filter) { _next.Add(retained _root); }
+    }
+    self._tabs.setSelectedTab((if self._search.showingResults then 2 else if self._showRecents then 1 else 0) as NSInteger!);
+    readonly var _stamp = assert not null(new StringBuilder()); _stamp.Append(assert not null(#"{self._logos.revision}")); for _node in _next { self.Stamp(retained _stamp,borrowed _node); }
+    readonly var _value = assert not null(_stamp.ToString()); if _value == self._treeStamp { return; }
+    readonly var _restoreScroll = self._treeStamp.Length > 0;
+    readonly var _origin = self._tree.visibleRect.origin;
+    self._treeStamp = _value;
+    readonly var _expanded = assert not null(new List<String!>());
+    var _row = 0; while (_row as NSInteger!) < self._tree.numberOfRows { readonly var _item = self._tree.itemAtRow(_row as NSInteger!) as FileNode?; if _item != null and self._tree.isItemExpanded(borrowed _item) { _expanded.Add(_item.Path); } _row += 1; }
+    for _node in self._nodes { self.ClearOwners(borrowed _node); }
+    self._nodes = _next; self._treeController.Roots = _next; self._selectionSync = true; self._tree.reloadData();
+    for _node in self._nodes { self.RestoreExpanded(borrowed _node,borrowed _expanded); }
+    for _root in self._nodes { self._tree.expandItem(borrowed _root); }
+    self._selectionSync = false; if not null _path = self._selectedPath { self.SelectPath(_path); }
+    if _restoreScroll { self._tree.scrollPoint(_origin); }
+  }
+  method ClearOwners(borrowed _node: FileNode!) mutates never {
+    _node.Owner = null; for _child in _node.Items { self.ClearOwners(borrowed _child); }
+  }
+  method Stamp(retained _stamp: StringBuilder!, borrowed _node: FileNode!) mutates never; throws Exception { _stamp.Append(_node.Path); _stamp.Append(_node.Label); _stamp.Append(_node.suffix ?? ""); for _child in _node.Items { self.Stamp(retained _stamp,borrowed _child); } }
+  method RestoreExpanded(borrowed _node: FileNode!, borrowed _expanded: List<String!>!) mutates never; throws Exception {
+    if _expanded.Contains(_node.Path) or (assert not null(self._filter.stringValue) as String!).Length > 0 { self._tree.expandItem(borrowed _node); }
+    for _child in _node.Items { self.RestoreExpanded(borrowed _child,borrowed _expanded); }
+  }
+  method SelectPath(_path: String!) mutates sometimes; throws Exception {
+    self._selectionSync = true;
+    for _root in self._nodes { if not null _node = self.FindNode(retained _root,_path) { self._treeController.syncSelection(borrowed _node); } }
+    var _row = 0; while (_row as NSInteger!) < self._tree.numberOfRows { if (self._tree.itemAtRow(_row as NSInteger!) as FileNode?)?.Path == _path { self._tree.selectRowIndexes(retained assert not null(NSIndexSet.indexSetWithIndex(_row as NSUInteger!))) ~byExtendingSelection(false); break; } _row += 1; }
+    self._selectionSync = false;
+  }
+  method TreeActivated(_path: String!, _folder: Boolean!, _activate: Boolean!): Boolean! mutates sometimes; throws Exception {
+    if self._selectionSync or _path.Length == 0 { return true; }
+    readonly var _opened = self.OpenFile(_path,false,_activate);
+    if not _opened { if not null _path = self._selectedPath { self.SelectPath(_path); } }
+    return _opened;
+  }
+  method FindNode(retained _node: FileNode!, _path: String!): retained FileNode? mutates never {
+    if _node.Path == _path { return _node; }
+    for _child in _node.Items { if not null _found = self.FindNode(retained _child,_path) { return _found; } }
+    return null;
+  }
+  method RecordVisit(_path: String!) mutates sometimes; throws Exception {
+    if self._trailIndex < 0 or self._trail[self._trailIndex] != _path {
+      while self._trail.Count > self._trailIndex + 1 { self._trail.RemoveAt(self._trail.Count - 1); }
+      self._trail.Add(_path);
+      if self._trail.Count > 100 { self._trail.RemoveAt(0); }
+      self._trailIndex = self._trail.Count - 1;
+    }
+    self._history.Remove(_path);
+    self._history.Insert(0,_path);
+    while self._history.Count > 100 { self._history.RemoveAt(self._history.Count - 1); }
+  }
+  method ~tabBar(borrowed _bar: GCTabBar!) ~didSelectTabAtIndex(_index: NSInteger!) mutates sometimes; throws Exception {
+    if _index == 2 { self.findInProject(null); } else if _index == 0 { self.showFiles(null); } else { self.showRecents(null); }
+  }
+  method ~showFiles(borrowed _sender: NSObject?) mutates sometimes; throws Exception { self.SetResultsVisible(false); self._showRecents = false; self._treeStamp = ""; self.RebuildTree(); }
+  method ~showRecents(borrowed _sender: NSObject?) mutates sometimes; throws Exception { self.SetResultsVisible(false); self._showRecents = true; self._selectedPath = self._active?.Path ?? self._imagePath; self._treeStamp = ""; self.RebuildTree(); }
+  method NodeMenu(_path: String!): retained Menu! mutates never {
+    readonly var _menu = assert not null(new Menu());
+    _menu.addItemWithTitle("New Page…") ~callback(retained new block(borrowed _sender: NSObject?) mutates sometimes; throws Exception { self.ContextAction(_path,0); }) ~enabled(true);
+    _menu.addItemWithTitle("New Folder…") ~callback(retained new block(borrowed _sender: NSObject?) mutates sometimes; throws Exception { self.ContextAction(_path,1); }) ~enabled(true);
+    _menu.addItemWithTitle("Rename…") ~callback(retained new block(borrowed _sender: NSObject?) mutates sometimes; throws Exception { self.ContextAction(_path,2); }) ~enabled(_path != self.Root);
+    _menu.addItemWithTitle("Move to Trash") ~callback(retained new block(borrowed _sender: NSObject?) mutates sometimes; throws Exception { self.ContextAction(_path,3); }) ~enabled(_path != self.Root);
+    _menu.addItemWithTitle("Copy Path") ~callback(retained new block(borrowed _sender: NSObject?) mutates never; throws Exception { self.CopyNodePath(_path); }) ~enabled(_path.Length > 0);
+    _menu.addItemWithTitle("Reveal in Finder") ~callback(retained new block(borrowed _sender: NSObject?) mutates sometimes; throws Exception { self.ContextAction(_path,4); }) ~enabled(true);
+    return _menu;
+  }
+  method ContextAction(_path: String!, _action: Int32!) mutates sometimes; throws Exception {
+    self._contextPath = _path;
+    try {
+      match _action {
+        case 0 => { self.newPage(null); }
+        case 1 => { self.newFolder(null); }
+        case 2 => { self.renameFile(null); }
+        case 3 => { self.trashFile(null); }
+        case 4 => { self.revealFile(null); }
+        else => {}
+      }
+    } finally { self._contextPath = null; }
+  }
+  method ~controlTextDidChange(borrowed _notification: NSNotification!) mutates sometimes; throws Exception { if _notification.object == self._filter { self.RebuildTree(); } }
+  method Selected(): retained FileNode? mutates never; throws Exception {
+    if not null _path = self._contextPath { for _root in self._nodes { if not null _node = self.FindNode(retained _root,_path) { return _node; } } return null; }
+    readonly var _row = self._tree.selectedRow;
+    if _row < 0 { return null; } return self._tree.itemAtRow(_row as NSInteger!) as FileNode?;
+  }
+  method ~filterChanged(borrowed _sender: NSObject?) mutates sometimes; throws Exception { self.RebuildTree(); }
+  method ~treeDoubleClick(borrowed _sender: NSObject?) mutates sometimes; throws Exception { readonly var _node = self.Selected(); if _node != null and _node.Folder { self._tree.expandItem(borrowed _node); } }
+  method Prompt(_title: String!, _initial: String!): String? mutates never; throws Exception {
+    readonly var _alert = assert not null(new NSAlert()); _alert.messageText = _title; readonly var _field = assert not null(new NSTextField.withFrame(CGRectMake(0,0,360,24))); _field.stringValue = _initial; _alert.accessoryView = _field;
+    _alert.informativeText = "Enter a name below.";
+    _field.setAccessibilityLabel(_title);
+    _alert.addButtonWithTitle("OK"); _alert.addButtonWithTitle("Cancel");
+    _alert.layout();
+    assert not null(_alert.window).initialFirstResponder = _field;
+    assert not null(_alert.window).makeFirstResponder(borrowed _field);
+    _field.selectText(null);
+    if _alert.runModal() == NSAlertFirstButtonReturn { return assert not null(_field.stringValue); } return null;
+  }
+  method SelectedFolder(): String! mutates never; throws Exception { readonly var _node = self.Selected(); if _node == null or _node.Path == "" { return self.Root; } return if _node.Folder then _node.Path else ProjectFiles.Parent(_node.Path); }
+  method ~newPage(borrowed _sender: NSObject?) mutates sometimes; throws Exception { self.Create(false); }
+  method ~newFolder(borrowed _sender: NSObject?) mutates sometimes; throws Exception { self.Create(true); }
+  method Create(_folder: Boolean!) mutates sometimes; throws Exception {
+    if not null _name = self.Prompt(if _folder then "New Documentation Folder" else "New Page",if _folder then "NewFolder" else "NewPage.md") {
+      try {
+        if not self.SaveAll(true) { return; }
+        readonly var _parent = self.SelectedFolder(); readonly var _file = if not _folder and not _name.EndsWith(".md") then ProjectFiles.Join(assert not null(_name),assert not null(".md")) else _name;
+        ProjectFiles.Create(self.Root,_parent,_file,_folder); self.AfterOperation(); self.OpenFile(if _folder then assert not null(Path.Combine(assert not null(Path.Combine(_parent,retained [_file])),retained ["index.md"])) else assert not null(Path.Combine(_parent,retained [_file])),false,true);
+      } catch _error: Exception! { ProjectFiles.ShowError(_error.Message ?? "Create failed."); }
+    }
+  }
+  method ~renameFile(borrowed _sender: NSObject?) mutates sometimes; throws Exception {
+    if not null _node = self.Selected() { if _node.canBeRenamed { readonly var _row = self._tree.rowForItem(borrowed _node); if _row >= 0 { self._tree.editColumn(0) ~row(_row) ~withEvent(null) ~select(true); } } }
+  }
+  method RenamePath(_old: String!, _name: String!): Boolean! mutates sometimes; throws Exception {
+    if _name.Length == 0 or _name.Contains("/") or _name.Contains(":") or _name.Contains(" ") or _name.Contains("\t") or _name.Contains("\n") or _name.Contains("\r") or _name.StartsWith(".") { return false; }
+    readonly var _new = assert not null(Path.Combine(ProjectFiles.Parent(_old),retained [_name]));
+    return self.MoveItem(_old,_new,false);
+  }
+  method ~trashFile(borrowed _sender: NSObject?) mutates sometimes; throws Exception {
+    if not null _node = self.Selected() {
+      readonly var _alert = assert not null(new NSAlert()); _alert.messageText = ProjectFiles.Join(assert not null(ProjectFiles.Join(assert not null("Move “"),assert not null(_node.Label))),assert not null("” to Trash?")); _alert.informativeText = "Explicit index entries will be removed. Ordinary inbound links will remain and may need repair."; _alert.addButtonWithTitle("Move to Trash"); _alert.addButtonWithTitle("Cancel");
+      if _alert.runModal() == NSAlertFirstButtonReturn { self.MoveItem(_node.Path,_node.Path,true); }
+    }
+  }
+  method MoveItem(_old: String!, _new: String!, _trash: Boolean!): Boolean! mutates sometimes; throws Exception {
+    try {
+      if not self.SaveAll(true) { return false; }
+      ProjectFiles.Move(self.Root,_old,_new,self.Server.Output,_trash);
+      readonly var _remove = assert not null(new List<TextBuffer!>());
+      for _buffer in self._buffers {
+        if _trash and ProjectFiles.Inside(_buffer.Path,_old) { _remove.Add(retained _buffer); }
+        else { _buffer.Path = ProjectFiles.Map(_buffer.Path,_old,_new); _buffer.CheckDisk(); }
+      }
+      for _buffer in _remove { self._buffers.Remove(retained _buffer); if self._active == _buffer { self._active = null;  } _buffer.Dispose(); }
+      readonly var _history = assert not null(new List<String!>());
+      for _path in self._history { if not (_trash and ProjectFiles.Inside(_path,_old)) { _history.Add(ProjectFiles.Map(_path,_old,_new)); } }
+      self._history = _history;
+      var _index = self._trail.Count - 1;
+      while _index >= 0 {
+        readonly var _path = assert not null(self._trail[_index]);
+        if _trash and ProjectFiles.Inside(_path,_old) {
+          self._trail.RemoveAt(_index);
+          if _index <= self._trailIndex { self._trailIndex -= 1; }
+        } else { self._trail[_index] = ProjectFiles.Map(_path,_old,_new); }
+        _index -= 1;
+      }
+      self.AfterOperation(); return true;
+    } catch _error: Exception! { ProjectFiles.ShowError(_error.Message ?? "Operation failed."); return false; }
+  }
+  method AfterOperation() mutates sometimes; throws Exception { self.RebuildTree(); self._refreshNeeded = true; self.Server.Refresh(true); }
+  method CopyNodePath(_path: String!) mutates never; throws Exception {
+    if _path.Length == 0 { return; }
+    readonly var _board = assert not null(NSPasteboard.generalPasteboard());
+    _board.clearContents(); _board.setString(_path) ~forType(assert not null(NSPasteboardTypeString));
+  }
+  method ~copyProjectPath(borrowed _sender: NSObject?) mutates never; throws Exception {
+    if not null _node = self.Selected() { self.CopyNodePath(_node.Path); }
+  }
+  method ~revealFile(borrowed _sender: NSObject?) mutates never; throws Exception { if not null _node = self.Selected() { (assert not null(NSWorkspace.sharedWorkspace())).activateFileViewerSelectingURLs(retained (assert not null(NSArray.arrayWithObject(retained assert not null(NSURL.fileURLWithPath(_node.Path)))))); } }
+  method SetResultsVisible(_visible: Boolean!) mutates sometimes; throws Exception {
+    self._fileScroll.hidden = _visible; self._filter.hidden = _visible; self._search.setResultsVisible(_visible);
+  }
+  method ~findText(borrowed _sender: NSObject?) mutates sometimes; throws Exception { self._search.showPane(); }
+  method ~findInProject(borrowed _sender: NSObject?) mutates sometimes; throws Exception {
+    self.ShowSearchResults(); self._search.showPane();
+  }
+  method ShowSearchResults() mutates sometimes; throws Exception {
+    self.SetResultsVisible(true); self._tabs.setSelectedTab(2 as NSInteger!);
+    self._search.refresh(retained self._buffers,self.Server.Output,false);
+  }
+  method ~useFindTerm(borrowed _sender: NSObject?) mutates sometimes; throws Exception {
+    if not null _buffer = self._active { _buffer.Source.setSearchTermAtCursor(borrowed self); self.ShowSearchResults(); }
+  }
+  method ~useReplaceTerm(borrowed _sender: NSObject?) mutates sometimes; throws Exception {
+    if not null _buffer = self._active { _buffer.Source.setReplaceTermAtCursor(borrowed self); }
+  }
+  method ~outlineView(borrowed _view: NSOutlineView!) ~writeItems(borrowed _items: NSArray!) ~toPasteboard(borrowed _pasteboard: NSPasteboard!): Boolean! mutates never; throws Exception {
+    if _items.count != 1 { return false; } readonly var _node = _items.objectAtIndex(0) as FileNode?; if _node == null or _node.Path == "" { return false; }
+    _pasteboard.declareTypes(retained (assert not null(NSArray.arrayWithObject(retained ("com.remobjects.docsgen.path" as NSObject!))))) ~owner(null); return _pasteboard.setString(_node.Path) ~forType("com.remobjects.docsgen.path");
+  }
+  method ~outlineView(borrowed _view: NSOutlineView!) ~validateDrop(borrowed _info: INSDraggingInfo!) ~proposedItem(borrowed _item: NSObject?) ~proposedChildIndex(_index: NSInteger!): NSDragOperation! mutates never; throws Exception {
+    readonly var _node = _item as FileNode?; if _node == null or not _node.Folder or _node.Path == "" { return NSDragOperation.None; }
+    _view.setDropItem(borrowed _node) ~dropChildIndex(-1); return NSDragOperation.Move;
+  }
+  method ~outlineView(borrowed _view: NSOutlineView!) ~acceptDrop(borrowed _info: INSDraggingInfo!) ~item(borrowed _item: NSObject?) ~childIndex(_index: NSInteger!): Boolean! mutates sometimes; throws Exception {
+    readonly var _node = _item as FileNode?; readonly var _old = _info.draggingPasteboard?.stringForType("com.remobjects.docsgen.path");
+    if _node == null or _old == null { return false; } return self.MoveItem(_old,assert not null(Path.Combine(_node.Path,retained [ProjectFiles.Name(_old)])),false);
+  }
+}

@@ -1,0 +1,26 @@
+// Run from Editor/Tests. Use the existing Afterhours EUnit runner.
+var configuration = env["DOCSGEN_EDITOR_CONFIGURATION"] || "Debug";
+var compiler = path.resolve(env["DOCSGEN_EDITOR_EBUILD"] || "../../../Elements-develop-myth/Bin/EBuild.dll");
+var afterhours = path.resolve(env["AfterhoursBin"] || "../../../Afterhours/Bin");
+var report = path.resolve("bin/Afterhours.xml");
+function quote(value) { return JSON.stringify(value); } // Direct process arguments, not shell evaluation.
+folder.create("bin");
+if (file.exists(report)) file.remove(report);
+// Afterhours expects lld next to EBuild.dll. Development checkouts keep it in mac/.
+// Generate links inside test output rather than changing the compiler checkout.
+var compilerFolder = path.getFolderName(compiler);
+var compilerView = path.resolve("bin/AfterhoursCompiler");
+folder.create(compilerView);
+file.list(path.combine(compilerFolder,"*")).concat(folder.list(compilerFolder)).forEach(function (entry) {
+  shell.exec("/bin/ln", "-sfn " + quote(entry) + " " + quote(path.combine(compilerView,path.getFileName(entry))), {capture:true});
+});
+var linker = path.combine(compilerFolder,"lld");
+if (!file.exists(linker)) linker = path.combine(compilerFolder,"mac/lld");
+if (!file.exists(linker)) error("Cannot locate the compiler's macOS lld");
+shell.exec("/bin/ln", "-sfn " + quote(linker) + " " + quote(path.combine(compilerView,"lld")), {capture:true});
+var args = "dotnet " + quote(path.combine(afterhours,"EUnitRunner.dll")) + " " + quote("/root:" + path.resolve(".")) + " " + quote("/run:" + path.resolve("DocsGenEditorTests.elements")) + " " + quote("/output:" + report) + " /configuration:" + configuration;
+log(shell.exec("/usr/bin/env", args, {capture:true, environment:{CIAfterhoursElementsBaseFolder:compilerView}}));
+if (!file.exists(report)) error("Afterhours did not produce " + report);
+var results = file.read(report);
+if (results.indexOf("<Success>1</Success>") < 0 || results.indexOf("<Success>0</Success>") >= 0) error("DocsGen Editor tests failed; see " + report);
+log("DocsGen Editor native tests passed: " + report);

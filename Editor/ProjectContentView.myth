@@ -1,0 +1,11 @@
+version 1;
+namespace DocsGen.Editor;
+use AppKit;
+use RemObjects.Fire.CodeEditor;
+
+type ProjectContentView: class extends NSView {
+  override method ~viewDidChangeEffectiveAppearance() mutates sometimes {
+    inherited.viewDidChangeEffectiveAppearance();
+    assert not null(FCECodeEditorSettings.sharedInstance).fixTheme(retained assert not null(self.effectiveAppearance));
+  }
+}

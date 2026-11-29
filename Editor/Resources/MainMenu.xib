@@ -1,0 +1,267 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<document type="com.apple.InterfaceBuilder3.Cocoa.XIB" version="3.0" toolsVersion="25408" targetRuntime="MacOSX.Cocoa" propertyAccessControl="none" useAutolayout="YES">
+    <dependencies>
+        <deployment identifier="macosx" />
+        <plugIn identifier="com.apple.InterfaceBuilder.CocoaPlugin" version="25408" />
+    </dependencies>
+    <objects>
+        <customObject id="-2" userLabel="File's Owner" customClass="NSApplication">
+            <connections>
+                <outlet property="delegate" destination="app-delegate" id="delegate-connection" />
+            </connections>
+        </customObject>
+        <customObject id="-1" userLabel="First Responder" customClass="FirstResponder" />
+        <customObject id="-3" userLabel="Application" customClass="NSObject" />
+        <customObject id="app-delegate" customClass="Application">
+            <connections>
+                <outlet property="RecentMenu" destination="recent-menu" id="recent-outlet" />
+            </connections>
+        </customObject>
+        <menu title="Main Menu" systemMenu="main" id="main-menu">
+            <items>
+                <menuItem title="DocsGen Editor" id="item-1">
+                    <menu key="submenu" title="DocsGen Editor" id="item-2" systemMenu="apple">
+                        <items>
+                            <menuItem title="About DocsGen Editor" id="item-3">
+                                <connections>
+                                    <action selector="orderFrontStandardAboutPanel:" target="-1" id="item-4" />
+                                </connections>
+                            </menuItem>
+                            <menuItem isSeparatorItem="YES" id="item-5" />
+                            <menuItem title="Settings…" keyEquivalent="," id="settings-menu-item">
+                                <connections><action selector="showSettings:" target="app-delegate" id="settings-action"/></connections>
+                            </menuItem>
+                            <menuItem isSeparatorItem="YES" id="settings-separator"/>
+                            <menuItem title="Services" id="item-6">
+                                <menu key="submenu" title="Services" systemMenu="services" id="services-menu" />
+                            </menuItem>
+                            <menuItem isSeparatorItem="YES" id="item-7" />
+                            <menuItem title="Hide DocsGen Editor" id="item-8" keyEquivalent="h">
+                                <connections>
+                                    <action selector="hide:" target="-1" id="item-9" />
+                                </connections>
+                            </menuItem>
+                            <menuItem title="Hide Others" id="item-10" keyEquivalent="h">
+                                <modifierMask key="keyEquivalentModifierMask" option="YES" command="YES" />
+                                <connections>
+                                    <action selector="hideOtherApplications:" target="-1" id="item-11" />
+                                </connections>
+                            </menuItem>
+                            <menuItem title="Show All" id="item-12">
+                                <connections>
+                                    <action selector="unhideAllApplications:" target="-1" id="item-13" />
+                                </connections>
+                            </menuItem>
+                            <menuItem isSeparatorItem="YES" id="item-14" />
+                            <menuItem title="Quit DocsGen Editor" id="item-15" keyEquivalent="q">
+                                <connections>
+                                    <action selector="terminate:" target="-1" id="item-16" />
+                                </connections>
+                            </menuItem>
+                        </items>
+                    </menu>
+                </menuItem>
+                <menuItem title="File" id="item-17">
+                    <menu key="submenu" title="File" id="item-18">
+                        <items>
+                            <menuItem title="Open Documentation Folder…" id="item-19" keyEquivalent="o">
+                                <connections>
+                                    <action selector="openDocument:" target="app-delegate" id="item-20" />
+                                </connections>
+                            </menuItem>
+                            <menuItem title="Open Recent" id="item-21">
+                                <menu key="submenu" title="Open Recent" id="recent-menu" />
+                            </menuItem>
+                            <menuItem isSeparatorItem="YES" id="item-22" />
+                            <menuItem title="New Page…" id="item-23" keyEquivalent="n">
+                                <connections>
+                                    <action selector="newPage:" target="-1" id="item-24" />
+                                </connections>
+                            </menuItem>
+                            <menuItem title="New Folder…" id="item-25">
+                                <connections>
+                                    <action selector="newFolder:" target="-1" id="item-26" />
+                                </connections>
+                            </menuItem>
+                            <menuItem isSeparatorItem="YES" id="item-27" />
+                            <menuItem title="Save and Refresh Preview" id="item-28" keyEquivalent="s">
+                                <connections>
+                                    <action selector="saveDocument:" target="-1" id="item-29" />
+                                </connections>
+                            </menuItem>
+                            <menuItem title="Close" id="item-30" keyEquivalent="w">
+                                <connections>
+                                    <action selector="performClose:" target="-1" id="item-31" />
+                                </connections>
+                            </menuItem>
+                        </items>
+                    </menu>
+                </menuItem>
+                <menuItem title="Edit" id="item-32">
+                    <menu key="submenu" title="Edit" id="item-33">
+                        <items>
+                            <menuItem title="Undo" id="item-34" keyEquivalent="z">
+                                <connections>
+                                    <action selector="undo:" target="-1" id="item-35" />
+                                </connections>
+                            </menuItem>
+                            <menuItem title="Redo" id="item-36" keyEquivalent="Z">
+                                <connections>
+                                    <action selector="redo:" target="-1" id="item-37" />
+                                </connections>
+                            </menuItem>
+                            <menuItem isSeparatorItem="YES" id="item-38" />
+                            <menuItem title="Cut" id="item-39" keyEquivalent="x">
+                                <connections>
+                                    <action selector="cut:" target="-1" id="item-40" />
+                                </connections>
+                            </menuItem>
+                            <menuItem title="Copy" id="item-41" keyEquivalent="c">
+                                <connections>
+                                    <action selector="copy:" target="-1" id="item-42" />
+                                </connections>
+                            </menuItem>
+                            <menuItem title="Copy Path" keyEquivalent="c" id="copy-project-path">
+                                <modifierMask key="keyEquivalentModifierMask" option="YES" command="YES" />
+                                <connections>
+                                    <action selector="copyProjectPath:" target="-1" id="copy-project-path-action" />
+                                </connections>
+                            </menuItem>
+                            <menuItem title="Paste" id="item-43" keyEquivalent="v">
+                                <connections>
+                                    <action selector="paste:" target="-1" id="item-44" />
+                                </connections>
+                            </menuItem>
+                            <menuItem title="Select All" id="item-45" keyEquivalent="a">
+                                <connections>
+                                    <action selector="selectAll:" target="-1" id="item-46" />
+                                </connections>
+                            </menuItem>
+                            <menuItem isSeparatorItem="YES" id="item-47" />
+                            <menuItem title="Find…" id="item-48" keyEquivalent="f">
+                                <connections>
+                                    <action selector="findText:" target="-1" id="item-49" />
+                                </connections>
+                            </menuItem>
+                            <menuItem title="Find in All Files" keyEquivalent="F" id="findInProject-item">
+                                <connections><action selector="findInProject:" target="-1" id="findInProject-action" /></connections>
+                            </menuItem>
+                            <menuItem title="Use Selection or Token at Cursor for Find" keyEquivalent="e" id="useFindTerm-item">
+                                <connections><action selector="useFindTerm:" target="-1" id="useFindTerm-action" /></connections>
+                            </menuItem>
+                            <menuItem title="Use Selection or Token at Cursor for Replace" keyEquivalent="E" id="useReplaceTerm-item">
+                                <connections><action selector="useReplaceTerm:" target="-1" id="useReplaceTerm-action" /></connections>
+                            </menuItem>
+                            <menuItem isSeparatorItem="YES" id="item-50" />
+                            <menuItem title="Rename…" id="item-51">
+                                <connections>
+                                    <action selector="renameFile:" target="-1" id="item-52" />
+                                </connections>
+                            </menuItem>
+                            <menuItem title="Move to Trash" id="item-53">
+                                <connections>
+                                    <action selector="trashFile:" target="-1" id="item-54" />
+                                </connections>
+                            </menuItem>
+                        </items>
+                    </menu>
+                </menuItem>
+                <menuItem title="View" id="item-55">
+                    <menu key="submenu" title="View" id="item-56">
+                        <items>
+                            <menuItem title="Files" keyEquivalent="1" id="showFiles-item">
+                                <connections>
+                                    <action selector="showFiles:" target="-1" id="showFiles-action" />
+                                </connections>
+                            </menuItem>
+                            <menuItem title="Recents" keyEquivalent="2" id="showRecents-item">
+                                <connections>
+                                    <action selector="showRecents:" target="-1" id="showRecents-action" />
+                                </connections>
+                            </menuItem>
+                            <menuItem title="Search" keyEquivalent="3" id="sidebar-search-item">
+                                <connections>
+                                    <action selector="findInProject:" target="-1" id="sidebar-search-action" />
+                                </connections>
+                            </menuItem>
+                            <menuItem isSeparatorItem="YES" id="sidebar-separator" />
+                            <menuItem title="Previous Sibling File" keyEquivalent="&#xF700;" id="previousSibling-item">
+                                <modifierMask key="keyEquivalentModifierMask" control="YES" command="YES" />
+                                <connections>
+                                    <action selector="previousSibling:" target="-1" id="previousSibling-action" />
+                                </connections>
+                            </menuItem>
+                            <menuItem title="Next Sibling File" keyEquivalent="&#xF701;" id="nextSibling-item">
+                                <modifierMask key="keyEquivalentModifierMask" control="YES" command="YES" />
+                                <connections>
+                                    <action selector="nextSibling:" target="-1" id="nextSibling-action" />
+                                </connections>
+                            </menuItem>
+                            <menuItem title="Go Back to Previous File" keyEquivalent="&#xF702;" id="previousVisit-item">
+                                <modifierMask key="keyEquivalentModifierMask" control="YES" command="YES" />
+                                <connections>
+                                    <action selector="previousVisit:" target="-1" id="previousVisit-action" />
+                                </connections>
+                            </menuItem>
+                            <menuItem title="Go Forward to Next File" keyEquivalent="&#xF703;" id="nextVisit-item">
+                                <modifierMask key="keyEquivalentModifierMask" control="YES" command="YES" />
+                                <connections>
+                                    <action selector="nextVisit:" target="-1" id="nextVisit-action" />
+                                </connections>
+                            </menuItem>
+                            <menuItem isSeparatorItem="YES" id="file-navigation-separator" />
+                            <menuItem title="Back" id="item-57" keyEquivalent="[">
+                                <connections>
+                                    <action selector="previewBack:" target="-1" id="item-58" />
+                                </connections>
+                            </menuItem>
+                            <menuItem title="Forward" id="item-59" keyEquivalent="]">
+                                <connections>
+                                    <action selector="previewForward:" target="-1" id="item-60" />
+                                </connections>
+                            </menuItem>
+                            <menuItem title="Restart Preview" id="item-61">
+                                <connections>
+                                    <action selector="restartPreview:" target="-1" id="item-62" />
+                                </connections>
+                            </menuItem>
+                        </items>
+                    </menu>
+                </menuItem>
+                <menuItem title="Window" id="item-63">
+                    <menu key="submenu" title="Window" id="item-64" systemMenu="window">
+                        <items>
+                            <menuItem title="Minimize" id="item-65" keyEquivalent="m">
+                                <connections>
+                                    <action selector="performMiniaturize:" target="-1" id="item-66" />
+                                </connections>
+                            </menuItem>
+                            <menuItem title="Zoom" id="item-67">
+                                <connections>
+                                    <action selector="performZoom:" target="-1" id="item-68" />
+                                </connections>
+                            </menuItem>
+                            <menuItem isSeparatorItem="YES" id="item-69" />
+                            <menuItem title="Show Tab Bar" id="item-70">
+                                <connections>
+                                    <action selector="toggleTabBar:" target="-1" id="item-71" />
+                                </connections>
+                            </menuItem>
+                            <menuItem title="Merge All Windows" id="item-72">
+                                <connections>
+                                    <action selector="mergeAllWindows:" target="-1" id="item-73" />
+                                </connections>
+                            </menuItem>
+                            <menuItem isSeparatorItem="YES" id="item-74" />
+                            <menuItem title="Bring All to Front" id="item-75">
+                                <connections>
+                                    <action selector="arrangeInFront:" target="-1" id="item-76" />
+                                </connections>
+                            </menuItem>
+                        </items>
+                    </menu>
+                </menuItem>
+            </items>
+        </menu>
+    </objects>
+</document>

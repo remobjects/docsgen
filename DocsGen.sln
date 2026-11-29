@@ -8,12 +8,21 @@ Project("{656346D9-4656-40DA-A068-22D5425D4639}") = "DocsGenMacHelper", "DocsGen
 		{154230AF-41A6-4FA9-AD5F-8E33AC95D7DB} = {154230AF-41A6-4FA9-AD5F-8E33AC95D7DB}
 	EndProjectSection
 EndProject
+Project("{656346D9-4656-40DA-A068-22D5425D4639}") = "DocsGen Editor", "Editor\DocsGenEditor.elements", "{E144F576-B2CF-4FA7-8D61-BBD4897F7630}"
+	ProjectSection(ProjectDependencies) = postProject
+		{154230AF-41A6-4FA9-AD5F-8E33AC95D7DB} = {154230AF-41A6-4FA9-AD5F-8E33AC95D7DB}
+	EndProjectSection
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|AnyCPU = Debug|AnyCPU
 		Release|AnyCPU = Release|AnyCPU
 	EndGlobalSection
 	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{E144F576-B2CF-4FA7-8D61-BBD4897F7630}.Debug|AnyCPU.ActiveCfg = Debug|AnyCPU
+		{E144F576-B2CF-4FA7-8D61-BBD4897F7630}.Debug|AnyCPU.Build.0 = Debug|AnyCPU
+		{E144F576-B2CF-4FA7-8D61-BBD4897F7630}.Release|AnyCPU.ActiveCfg = Release|AnyCPU
+		{E144F576-B2CF-4FA7-8D61-BBD4897F7630}.Release|AnyCPU.Build.0 = Release|AnyCPU
 		{154230AF-41A6-4FA9-AD5F-8E33AC95D7DB}.Debug|AnyCPU.ActiveCfg = Debug|AnyCPU
 		{154230AF-41A6-4FA9-AD5F-8E33AC95D7DB}.Debug|AnyCPU.Build.0 = Debug|AnyCPU
 		{154230AF-41A6-4FA9-AD5F-8E33AC95D7DB}.Release|AnyCPU.ActiveCfg = Release|AnyCPU

@@ -1,0 +1,25 @@
+version 1;
+namespace DocsGen.Editor;
+use Foundation;
+
+type RecentVisit: class {
+  readonly property Path: String!;
+  readonly property When: Double!;
+  constructor(_path: String!, _when: Double!) { self.Path = _path; self.When = _when; }
+  static method Bucket(_when: Double!, _now: Double!): Int32! {
+    readonly var _age = _now - _when;
+    if _age < 60 { return 0; }
+    if _age < 900 { return 1; }
+    if _age < 3600 { return 2; }
+    readonly var _calendar = assert not null(NSCalendar.currentCalendar());
+    readonly var _date = assert not null(NSDate.dateWithTimeIntervalSinceReferenceDate(_when));
+    if _calendar.isDateInToday(borrowed _date) { return 3; }
+    if _calendar.isDateInYesterday(borrowed _date) { return 4; }
+    readonly var _today = assert not null(NSDate.dateWithTimeIntervalSinceReferenceDate(_now));
+    if _calendar.isDate(borrowed _date) ~equalToDate(borrowed _today) ~toUnitGranularity(NSCalendarUnit.NSCalendarUnitWeekOfYear) { return 5; }
+    readonly var _weekAgo = assert not null(NSDate.dateWithTimeIntervalSinceReferenceDate(_now - 604800));
+    if _calendar.isDate(borrowed _date) ~equalToDate(borrowed _weekAgo) ~toUnitGranularity(NSCalendarUnit.NSCalendarUnitWeekOfYear) { return 6; }
+    if _calendar.isDate(borrowed _date) ~equalToDate(borrowed _today) ~toUnitGranularity(NSCalendarUnit.NSCalendarUnitMonth) { return 7; }
+    return 8;
+  }
+}

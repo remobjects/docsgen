@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+<key>CFBundleIdentifier</key><string>com.remobjects.docseditor</string>
+<key>CFBundleName</key><string>DocsGen Editor</string>
+<key>CFBundleDisplayName</key><string>DocsGen Editor</string>
+<key>CFBundleShortVersionString</key><string>0.1</string><key>CFBundleVersion</key><string>1</string>
+<key>NSMainNibFile</key><string>MainMenu</string>
+<key>NSPrincipalClass</key><string>NSApplication</string>
+<key>NSHighResolutionCapable</key><true/>
+<key>NSAppTransportSecurity</key><dict><key>NSAllowsLocalNetworking</key><true/></dict>
+<key>CFBundleDocumentTypes</key><array><dict><key>CFBundleTypeName</key><string>DocsGen Project</string><key>CFBundleTypeRole</key><string>Editor</string><key>LSItemContentTypes</key><array><string>public.folder</string></array><key>NSDocumentClass</key><string>ProjectDocument</string></dict></array>
+</dict></plist>

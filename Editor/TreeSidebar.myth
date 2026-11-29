@@ -1,0 +1,64 @@
+version 1;
+namespace DocsGen.Editor;
+use Foundation;
+use AppKit;
+use RemObjects.Elements.RTL;
+use RemObjects.Fire.App;
+use RemObjects.Fire.BaseLibrary;
+use RemObjects.Fire.ProjectSystem;
+
+// Fire owns the source-list control, cells, selection and inline editing.
+// The editor supplies filesystem nodes and DocsGen-aware actions.
+type DocsTreeController: class extends TreeController {
+  property Owner: ProjectWindow?;
+  property Roots: List<FileNode!>! = assert not null(new List<FileNode!>());
+  override property ~needsSolution: Boolean! { read { return false; } }
+  protected override property ~usesStandaloneSidebarDensity: Boolean! { read { return true; } }
+  protected override property ~preferredSidebarDensity: SidebarDensity! { read { return SidebarDensity.Comfortable; } }
+  override method ~treeNumberOfChildrenOfItem(borrowed _item: Node?): UInt32! mutates never {
+    if _item == null { return self.Roots.Count as UInt32!; }
+    return ((_item as FileNode!).Items.Count) as UInt32!;
+  }
+  override method ~treeChildAtIndex(_index: Int32!) ~ofItem(borrowed _item: Node?): retained Node! mutates never {
+    if _item == null { return assert not null(self.Roots[_index]); }
+    return assert not null((_item as FileNode!).Items[_index]);
+  }
+  protected override method ~doSelectNode(borrowed _node: Node?) ~shouldActivate(_activate: Boolean!) ~clearForwardNavigationStack(_clear: Boolean!): Boolean! mutates sometimes; throws Exception {
+    if not null _owner = self.Owner {
+      match _node { case is FileNode! as _file => { return _owner.TreeActivated(_file.Path,_file.Folder,_activate); } else => {} }
+    }
+    return true;
+  }
+  protected override method ~expandParentItemsInOutlineView(borrowed _node: Node?) mutates sometimes {
+    for _root in self.Roots { self.ExpandTo(borrowed _root,borrowed _node); }
+  }
+  method ExpandTo(borrowed _parent: FileNode!, borrowed _target: Node?): Boolean! mutates sometimes {
+    if _target != null and _parent == _target { return true; }
+    for _child in _parent.Items {
+      if self.ExpandTo(borrowed _child,borrowed _target) {
+        assert not null(self.outlineView).expandItem(borrowed _parent); return true;
+      }
+    }
+    return false;
+  }
+  // Use Fire's public virtual native drop hooks; DocsGen owns the actual move.
+  override method ~outlineView(borrowed _view: NSOutlineView!) ~validateDrop(borrowed _info: INSDraggingInfo!) ~proposedItem(borrowed _item: NSObject?) ~proposedChildIndex(_index: NSInteger!): NSDragOperation! mutates sometimes; throws Exception {
+    if not null _owner = self.Owner { return _owner.outlineView(borrowed _view) ~validateDrop(borrowed _info) ~proposedItem(borrowed _item) ~proposedChildIndex(_index); }
+    return NSDragOperation.None;
+  }
+  override method ~outlineView(borrowed _view: NSOutlineView!) ~acceptDrop(borrowed _info: INSDraggingInfo!) ~item(borrowed _item: NSObject?) ~childIndex(_index: NSInteger!): Boolean! mutates sometimes; throws Exception {
+    if not null _owner = self.Owner { return _owner.outlineView(borrowed _view) ~acceptDrop(borrowed _info) ~item(borrowed _item) ~childIndex(_index); }
+    return false;
+  }
+  override method ~writeDraggedNodes(borrowed _nodes: ISequence<Node!>!) ~toPasteboard(borrowed _pasteboard: NSPasteboard!): Boolean! mutates never; throws Exception {
+    var _path: String? = null;
+    for _node in _nodes {
+      if _path != null { return false; }
+      match _node { case is FileNode! as _file => { _path = _file.Path; } else => { return false; } }
+    }
+    if _path == null or _path.Length == 0 { return false; }
+    _pasteboard.declareTypes(retained assert not null(NSArray.arrayWithObject(retained ("com.remobjects.docsgen.path" as NSObject!)))) ~owner(null);
+    return _pasteboard.setString(_path) ~forType("com.remobjects.docsgen.path");
+  }
+
+}

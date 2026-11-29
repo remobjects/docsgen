@@ -1,0 +1,306 @@
+version 1;
+namespace DocsGen.Editor;
+use Foundation;
+use AppKit;
+use RemObjects.Elements.RTL;
+
+type DiskEdit: class {
+  readonly property Path: String!;
+  readonly property Original: NSData!;
+  readonly property Text: String!;
+  readonly property Encoding: Encoding!;
+  readonly property BOM: Boolean!;
+  property Replacement: String!;
+  constructor(_path: String!) throws Exception; {
+    self.Path = _path; self.Original = assert not null(NSData.dataWithContentsOfFile(_path));
+    readonly var _bytes = assert not null(File.ReadBytes(_path));
+    var _skip: Int32! = 0;
+    self.Encoding = Encoding.DetectFromBytes(retained _bytes, out _skip) ?? Encoding.UTF8;
+    self.BOM = _skip > 0;
+    self.Text = assert not null(self.Encoding.GetString(retained _bytes,_skip,(~length(_bytes) as Int32!) - _skip)); self.Replacement = self.Text;
+  }
+  method Write(_path: String!) mutates never; throws Exception {
+    DiskEdit.WriteText(_path,self.Replacement,retained self.Encoding,self.BOM);
+  }
+  static method WriteText(_path: String!, _text: String!, retained _encoding: Encoding!, _bom: Boolean!) throws Exception; {
+    // Explicit endian encodings do not add a BOM automatically on Cocoa.
+    readonly var _content = if _bom then ProjectFiles.Join("\uFEFF",_text) else _text;
+    readonly var _data = (_content as NSString!).dataUsingEncoding(_encoding.AsNSStringEncoding()) ~allowLossyConversion(false);
+    if _data == null { throw assert not null(new Exception("The text cannot be represented in the original file encoding.")); }
+    if not _data.writeToFile(_path) ~atomically(true) { throw assert not null(new Exception(ProjectFiles.Join("Cannot save ",_path))); }
+  }
+
+  static method CreateExclusive(_path: String!, _text: String!) throws Exception; {
+    readonly var _temporary = ProjectFiles.Join(_path,ProjectFiles.Join(".docsgen-",assert not null(Guid.NewGuid().ToString())));
+    readonly var _manager = assert not null(NSFileManager.defaultManager());
+    var _error = assert not null(NSError.errorWithDomain("DocsGen.Editor") ~code(0) ~userInfo(retained new NSDictionary()));
+    try {
+      DiskEdit.WriteText(_temporary,_text,retained Encoding.UTF8,false);
+      if not _manager.linkItemAtPath(_temporary) ~toPath(_path) ~error(in retained out retained _error) {
+        throw assert not null(new Exception(_error.localizedDescription ?? "The file already exists or cannot be created."));
+      }
+    } finally { _manager.removeItemAtPath(_temporary) ~error(in retained out retained _error); }
+  }
+
+}
+
+type ProjectFiles: class {
+  static method Join(_left: String!, _right: String!): String! { return assert not null(_left + _right); }
+  static method ShowError(_message: String!) {
+    readonly var _alert = assert not null(new NSAlert()); _alert.messageText = "DocsGen Editor"; _alert.informativeText = _message; _alert.runModal();
+  }
+  static method Canonical(_path: String!): String! throws Exception; {
+    return assert not null((assert not null((_path as NSString!).stringByStandardizingPath)).stringByResolvingSymlinksInPath) as String!;
+  }
+  static method Inside(_path: String!, _root: String!): Boolean! throws Exception; { return _path == _root or _path.StartsWith(ProjectFiles.Join(assert not null(_root),assert not null("/"))); }
+  static method Validate(_path: String!, _root: String!) throws Exception; {
+    if not ProjectFiles.Inside(ProjectFiles.Canonical(_path), _root) { throw assert not null(new Exception(ProjectFiles.Join(assert not null("The operation points outside the documentation folder: "),assert not null(_path)))); }
+  }
+  static method Name(_path: String!): String! throws Exception; { return assert not null((_path as NSString!).lastPathComponent); }
+  static method Parent(_path: String!): String! throws Exception; { return assert not null((_path as NSString!).stringByDeletingLastPathComponent); }
+  static method Relative(_fromFolder: String!, _target: String!): String! throws Exception; {
+    readonly var _from = _fromFolder.Split("/"); readonly var _to = _target.Split("/");
+    var _common = 0;
+    while _common < _from.Count and _common < _to.Count and _from[_common] == _to[_common] { _common += 1; }
+    readonly var _parts = assert not null(new List<String!>()); var _i = _common;
+    while _i < _from.Count { _parts.Add(".."); _i += 1; }
+    _i = _common; while _i < _to.Count { _parts.Add(assert not null(_to[_i])); _i += 1; }
+    return assert not null(_parts.JoinedString("/"));
+  }
+  static method Map(_path: String!, _old: String!, _new: String!): String! throws Exception; {
+    if ProjectFiles.Inside(_path, _old) { return ProjectFiles.Join(assert not null(_new),assert not null(assert not null(_path.Substring(_old.Length)))); } return _path;
+  }
+  static method Enumerate(_root: String!, _folder: String!, retained _files: List<String!>!, _output: String!) throws Exception; {
+    for _entry in Folder.GetFilesAndFolders(copied assert not null(new Folder(_folder))) {
+      readonly var _path = ProjectFiles.Canonical(assert not null(_entry));
+      if _path != _entry { continue; }
+      readonly var _name = ProjectFiles.Name(_path);
+      if _name.StartsWith(".") or _name == "node_modules" or ProjectFiles.Inside(_path, assert not null(Path.Combine(_root,retained [_output]))) or not ProjectFiles.Inside(_path,_root) { continue; }
+      if _path.FolderExists() { ProjectFiles.Enumerate(_root,_path,retained _files,_output); }
+      else if assert not null(_path.ToLower()).EndsWith(".md") { _files.Add(_path); }
+    }
+  }
+  static method Resolve(_token: String!, _file: String!, _root: String!, _index: Boolean!): String? throws Exception; {
+    if _token.Length == 0 or _token.StartsWith("#") or _token.StartsWith("//") or _token.Contains(":") { return null; }
+    var _path = _token;
+    readonly var _hash = _path.IndexOf("#"); if _hash >= 0 { _path = assert not null(_path.Substring(0,_hash)); }
+    readonly var _query = _path.IndexOf("?"); if _query >= 0 { _path = assert not null(_path.Substring(0,_query)); }
+    _path = (_path as NSString!).stringByRemovingPercentEncoding ?? _path;
+    if _path.StartsWith("/") { _path = ProjectFiles.Join(assert not null(_root),assert not null(_path)); } else { _path = assert not null(Path.Combine(ProjectFiles.Parent(_file),retained [_path])); }
+    _path = ProjectFiles.Canonical(_path);
+    if _path.EndsWith("/index.html") { _path = ProjectFiles.Join(assert not null(assert not null(_path.Substring(0,_path.Length - 10))),assert not null("index.md")); }
+    if _path.EndsWith(".md") { return _path; }
+    readonly var _folder = assert not null(Path.Combine(_path,retained ["index.md"]));
+    if _folder.FileExists() { return _folder; }
+    if (ProjectFiles.Join(assert not null(_path),assert not null(".md"))).FileExists() { return ProjectFiles.Join(assert not null(_path),assert not null(".md")); }
+    if _index and _path.FolderExists() { return _path; }
+    if _path.FileExists() { return _path; }
+    return null;
+  }
+  static method RewriteTarget(_token: String!, _file: String!, _nextFile: String!, _root: String!, _old: String!, _new: String!, _index: Boolean!): String! throws Exception; {
+    readonly var _resolved = ProjectFiles.Resolve(_token,_file,_root,_index);
+    if _resolved == null { return _token; }
+    readonly var _mapped = ProjectFiles.Map(_resolved,_old,_new);
+    if _mapped == _resolved and _file == _nextFile { return _token; }
+    if not ProjectFiles.Inside(_mapped,_root) { throw assert not null(new Exception(ProjectFiles.Join(assert not null("A reference would leave the project: "),assert not null(_token)))); }
+    var _suffixAt = _token.IndexOf("#"); readonly var _question = _token.IndexOf("?");
+    if _question >= 0 and (_suffixAt < 0 or _question < _suffixAt) { _suffixAt = _question; }
+    readonly var _suffix = if _suffixAt >= 0 then assert not null(_token.Substring(_suffixAt)) else "";
+    readonly var _bare = if _suffixAt >= 0 then assert not null(_token.Substring(0,_suffixAt)) else _token;
+    var _target = _mapped;
+    if not _index and not _bare.EndsWith(".md") and _target.EndsWith(".md") {
+      if _target.EndsWith("/index.md") { _target = assert not null(_target.Substring(0,_target.Length - 9)); } else { _target = ProjectFiles.Join(assert not null(assert not null(_target.Substring(0,_target.Length - 3))),assert not null("/")); }
+      if _bare.EndsWith("index.html") { _target += "index.html"; }
+    }
+    var _relative: String!;
+    if _bare.StartsWith("/") { _relative = assert not null(_target.Substring(_root.Length)); }
+    else { _relative = ProjectFiles.Relative(ProjectFiles.Parent(_nextFile),_target); }
+    if _bare.EndsWith("/") and not _relative.EndsWith("/") { _relative += "/"; }
+    if _bare.Contains("%") { _relative = assert not null((_relative as NSString!).stringByAddingPercentEncodingWithAllowedCharacters(borrowed assert not null(NSCharacterSet.URLPathAllowedCharacterSet()))); }
+    return ProjectFiles.Join(assert not null(_relative),assert not null(_suffix));
+  }
+  static method RewriteLinks(_line: String!, _file: String!, _nextFile: String!, _root: String!, _old: String!, _new: String!): String! throws Exception; {
+    var _result = _line;
+    // Only replace destination ranges; link labels and titles remain byte-for-byte text.
+    for _pattern in ["(!?\\[[^\\]\\n]*\\]\\(\\s*)(<[^>]+>|[^\\s)]+)([^\\n]*?\\))", "^(\\s*\\[[^\\]]+\\]:\\s*)(<[^>]+>|\\S+)(.*)$"] {
+      var _error = assert not null(NSError.errorWithDomain("DocsGen.Editor") ~code(0) ~userInfo(retained new NSDictionary()));
+      readonly var _regex = assert not null(NSRegularExpression.regularExpressionWithPattern(assert not null(_pattern)) ~options(0) ~error(in retained out retained _error));
+      readonly var _matches = assert not null(_regex.matchesInString(_result) ~options(0) ~range(NSMakeRange(0,_result.Length as NSUInteger!)));
+      var _i = (_matches.count as Int32!) - 1;
+      while _i >= 0 {
+        readonly var _match = assert not null(_matches.objectAtIndex(_i as NSUInteger!)) as NSTextCheckingResult!;
+        readonly var _range = _match.rangeAtIndex(2);
+        // Ignore destinations inside an inline code span.
+        readonly var _prefix = assert not null(_result.Substring(0,_range.location as Int32!));
+        if (_prefix.Split("`").Count % 2) == 1 {
+          var _token = assert not null(_result.Substring(_range.location as Int32!, _range.length as Int32!));
+          readonly var _angle = _token.StartsWith("<") and _token.EndsWith(">");
+          if _angle { _token = assert not null(_token.Substring(1,_token.Length - 2)); }
+          _token = ProjectFiles.RewriteTarget(_token,_file,_nextFile,_root,_old,_new,false);
+          if _angle { _token = ProjectFiles.Join(assert not null(ProjectFiles.Join(assert not null("<"),assert not null(_token))),assert not null(">")); }
+          _result = ProjectFiles.Join(assert not null(ProjectFiles.Join(assert not null(assert not null(_result.Substring(0,_range.location as Int32!))),assert not null(_token))),assert not null(assert not null(_result.Substring((_range.location + _range.length) as Int32!))));
+        }
+        _i -= 1;
+      }
+    }
+    return _result;
+  }
+  static method RewriteText(_text: String!, _file: String!, _root: String!, _old: String!, _new: String!, _delete: Boolean!): String! throws Exception; {
+    readonly var _nextFile = ProjectFiles.Map(_file,_old,_new);
+    readonly var _newline = if _text.Contains("\r\n") then "\r\n" else "\n";
+    readonly var _lines = assert not null(_text.Replace("\r\n","\n")).Split("\n");
+    readonly var _result = assert not null(new List<String!>());
+    var _front = false; var _fence: String? = null;
+    for _raw in _lines index _number {
+      var _line: String! = assert not null(_raw);
+      readonly var _trim = assert not null(_line.Trim());
+      if _trim == "---" and (_number == 0 or _front) { _front = not _front; _result.Add(_line); continue; }
+      if _front {
+        readonly var _colon = _line.IndexOf(":");
+        if _colon > 0 {
+          readonly var _key = assert not null(assert not null(_line.Substring(0,_colon)).Trim());
+          if _key == "index" or _key == "index-hidden" or _key == "mount" {
+            var _start = _colon + 1; while _start < _line.Length and assert not null(_line.Substring(_start,1)) == " " { _start += 1; }
+            if assert not null(_line.Substring(_start)).StartsWith("!") { _start += 1; }
+            if assert not null(_line.Substring(_start)).StartsWith("@mount ") { _start += 7; }
+            var _end = _line.IndexOf(" ",_start); if _end < 0 { _end = _line.Length; }
+            readonly var _token = assert not null(_line.Substring(_start,_end - _start));
+            if not _token.Contains("*") and _token != "-" {
+              readonly var _resolved = ProjectFiles.Resolve(_token,_file,_root,true);
+              if _delete and _resolved != null and ProjectFiles.Inside(_resolved,_old) { continue; }
+              readonly var _replacement = ProjectFiles.RewriteTarget(_token,_file,_nextFile,_root,_old,_new,true);
+              _line = ProjectFiles.Join(assert not null(ProjectFiles.Join(assert not null(assert not null(_line.Substring(0,_start))),assert not null(_replacement))),assert not null(assert not null(_line.Substring(_end))));
+            }
+          }
+        }
+      } else {
+        if _trim.StartsWith("```") or _trim.StartsWith("~~~") {
+          readonly var _mark = assert not null(_trim.Substring(0,3));
+          if _fence == null { _fence = _mark; } else if _fence == _mark { _fence = null; }
+        } else if _fence == null and not _line.StartsWith("    ") and not _line.StartsWith("\t") and not _delete {
+          _line = ProjectFiles.RewriteLinks(_line,_file,_nextFile,_root,_old,_new);
+        }
+      }
+      _result.Add(_line);
+    }
+    return assert not null(_result.JoinedString(_newline));
+  }
+  static method AddIndex(_text: String!, _relative: String!): String! throws Exception; {
+    readonly var _nl = if _text.Contains("\r\n") then "\r\n" else "\n";
+    if _text.StartsWith(ProjectFiles.Join(assert not null("---"),assert not null(_nl))) {
+      readonly var _end = _text.IndexOf(ProjectFiles.Join(assert not null(_nl),assert not null("---")), 3);
+      if _end >= 0 { return ProjectFiles.Join(assert not null(ProjectFiles.Join(assert not null(ProjectFiles.Join(assert not null(ProjectFiles.Join(assert not null(assert not null(_text.Substring(0,_end))),assert not null(_nl))),assert not null("index: "))),assert not null(_relative))),assert not null(assert not null(_text.Substring(_end)))); }
+    }
+    return ProjectFiles.Join(assert not null(ProjectFiles.Join(assert not null(ProjectFiles.Join(assert not null(ProjectFiles.Join(assert not null(ProjectFiles.Join(assert not null(ProjectFiles.Join(assert not null(ProjectFiles.Join(assert not null("---"),assert not null(_nl))),assert not null("index: "))),assert not null(_relative))),assert not null(_nl))),assert not null("---"))),assert not null(_nl))),assert not null(_text));
+  }
+  static method EnsureIndexed(_path: String!, _root: String!, retained _writes: Dictionary<String!,String!>!) throws Exception; {
+    if _path == assert not null(Path.Combine(_root,retained ["index.md"])) { return; }
+    readonly var _parent = ProjectFiles.Parent(_path);
+    readonly var _index = assert not null(Path.Combine(_parent,retained ["index.md"]));
+    var _owner = _index;
+    if _path == _index { _owner = assert not null(Path.Combine(ProjectFiles.Parent(_parent),retained ["index.md"])); }
+    var _text = _writes[_owner];
+    if _text == null { if _owner.FileExists() { _text = assert not null(new DiskEdit(_owner)).Text; } else { _text = ProjectFiles.Join(assert not null(ProjectFiles.Join(assert not null("---\ntitle: "),assert not null(ProjectFiles.Name(ProjectFiles.Parent(_owner))))),assert not null("\n---\n")); } }
+    readonly var _relative = ProjectFiles.Relative(ProjectFiles.Parent(_owner),_path);
+    var _covered = false;
+    var _header = false;
+    for _line in assert not null(assert not null(_text).Replace("\r\n","\n")).Split("\n") index _lineNumber {
+      readonly var _trim = assert not null(assert not null(_line).Trim());
+      if _trim == "---" { if _lineNumber == 0 { _header = true; continue; } else { break; } }
+      if not _header { break; }
+      if _trim.StartsWith("index:") or _trim.StartsWith("index-hidden:") {
+        var _token = assert not null(assert not null(_trim.Substring(_trim.IndexOf(":") + 1)).Trim()).Split(" ")[0] ?? "";
+        if _token.StartsWith("!") { _token = assert not null(_token.Substring(1)); }
+        if ProjectFiles.Resolve(_token,_owner,_root,true) == _path or _token == _relative { _covered = true; }
+        if _token.Contains("*") {
+          readonly var _pattern = ProjectFiles.Join(assert not null(ProjectFiles.Join(assert not null("^"),assert not null(assert not null(assert not null(_token.Replace(".","\\.")).Replace("*",".*"))))),assert not null("$"));
+          var _error = assert not null(NSError.errorWithDomain("DocsGen.Editor") ~code(0) ~userInfo(retained new NSDictionary()));
+          readonly var _regex = NSRegularExpression.regularExpressionWithPattern(assert not null(_pattern)) ~options(0) ~error(in retained out retained _error);
+          if _regex?.firstMatchInString(_relative) ~options(0) ~range(NSMakeRange(0,_relative.Length as NSUInteger!)) != null { _covered = true; }
+        }
+      }
+    }
+    _writes[_owner] = if _covered then assert not null(_text) else ProjectFiles.AddIndex(assert not null(_text),_relative);
+    if _owner != assert not null(Path.Combine(_root,retained ["index.md"])) { ProjectFiles.EnsureIndexed(_owner,_root,retained _writes); }
+  }
+  static method Apply(retained _writes: Dictionary<String!,String!>!) throws Exception; {
+    readonly var _backups = assert not null(new Dictionary<String!,NSData!>());
+    readonly var _written = assert not null(new List<String!>());
+    for _path in _writes.Keys {
+      if _path.FolderExists() { throw assert not null(new Exception(ProjectFiles.Join("A folder occupies the file path: ",_path))); }
+      if _path.FileExists() { _backups[_path] = assert not null(NSData.dataWithContentsOfFile(_path)); }
+    }
+    try {
+      for _path in _writes.Keys {
+        if not null _before = _backups[_path] {
+          readonly var _current = NSData.dataWithContentsOfFile(_path);
+          if _current == null or not _before.isEqualToData(borrowed _current) { throw assert not null(new Exception("A file changed externally during the operation. Please retry.")); }
+          readonly var _edit = assert not null(new DiskEdit(_path)); _edit.Replacement = assert not null(_writes[_path]); _edit.Write(_path);
+        } else { DiskEdit.CreateExclusive(_path,assert not null(_writes[_path])); }
+        _written.Add(_path);
+      }
+    } catch _failure: Exception! {
+      var _recovery: String? = null;
+      for _path in _written {
+        if not null _before = _backups[_path] {
+          if not _before.writeToFile(_path) ~atomically(true) {
+            if _recovery == null {
+              _recovery = assert not null(Path.Combine(assert not null((assert not null(Environment.UserCachesFolder)).FullPath),retained [ProjectFiles.Join("DocsGenEditor-Recovery-",assert not null(Guid.NewGuid().ToString()))]));
+              global.RemObjects.Elements.RTL.Folder.Create(copied assert not null(new global.RemObjects.Elements.RTL.Folder(_recovery)));
+            }
+            readonly var _backup = assert not null(Path.Combine(_recovery,retained [ProjectFiles.Join(ProjectFiles.Name(_path),assert not null(Guid.NewGuid().ToString()))]));
+            _before.writeToFile(_backup) ~atomically(true);
+            File.WriteText(ProjectFiles.Join(_backup,".path"),_path);
+          }
+        } else { File.Delete(copied assert not null(new File(_path))); }
+      }
+      if _recovery != null { throw assert not null(new Exception(ProjectFiles.Join("Rollback could not restore every file. Original bytes are retained in ",_recovery))); }
+      throw;
+    }
+  }
+  static method Create(_root: String!, _folder: String!, _name: String!, _isFolder: Boolean!) throws Exception; {
+    ProjectFiles.Validate(_folder,_root);
+    if assert not null(_name.Trim()).Length == 0 or _name.Contains("/") or _name.Contains(":") or _name.Contains(" ") or _name.Contains("\t") or _name.Contains("\n") or _name.Contains("\r") or _name.StartsWith(".") { throw assert not null(new Exception("Use a nonempty name without whitespace or path separators; DocsGen index entries use whitespace for titles.")); }
+    readonly var _path = assert not null(Path.Combine(_folder,retained [_name]));
+    if _path.FileOrFolderExists() { throw assert not null(new Exception("That name already exists.")); }
+    readonly var _writes = assert not null(new Dictionary<String!,String!>());
+    readonly var _page = if _isFolder then assert not null(Path.Combine(_path,retained ["index.md"])) else _path;
+    _writes[_page] = ProjectFiles.Join(assert not null(ProjectFiles.Join(assert not null("---\ntitle: "),assert not null((if _isFolder then _name else assert not null((_name as NSString!).stringByDeletingPathExtension))))),assert not null("\n---\n\n"));
+    if _isFolder { Folder.Create(copied assert not null(new Folder(_path))); }
+    try { ProjectFiles.EnsureIndexed(_page,_root,retained _writes); ProjectFiles.Apply(retained _writes); }
+    catch _error: Exception! { if _isFolder { Folder.Delete(copied assert not null(new Folder(_path))); } throw; }
+  }
+  static method Move(_root: String!, _old: String!, _new: String!, _output: String!, _trash: Boolean!) throws Exception; {
+    ProjectFiles.Validate(_old,_root); ProjectFiles.Validate(_new,_root);
+    if _old == _root or _old == assert not null(Path.Combine(_root,retained ["index.md"])) { throw assert not null(new Exception("The project root and its index cannot be moved or deleted.")); }
+    if not _trash and (_new.FileOrFolderExists() or ProjectFiles.Inside(_new,_old)) { throw assert not null(new Exception("The destination already exists or is inside the item being moved.")); }
+    readonly var _files = assert not null(new List<String!>()); ProjectFiles.Enumerate(_root,_root,retained _files,_output);
+    readonly var _edits = assert not null(new List<DiskEdit!>());
+    readonly var _writes = assert not null(new Dictionary<String!,String!>());
+    for _file in _files {
+      if _trash and ProjectFiles.Inside(_file,_old) { continue; }
+      readonly var _edit = assert not null(new DiskEdit(_file));
+      _edit.Replacement = ProjectFiles.RewriteText(_edit.Text,_file,_root,_old,_new,_trash);
+      if _edit.Replacement != _edit.Text { _edits.Add(retained _edit); _writes[ProjectFiles.Map(_file,_old,_new)] = _edit.Replacement; }
+    }
+    readonly var _manager = assert not null(NSFileManager.defaultManager()); var _error = assert not null(NSError.errorWithDomain("DocsGen.Editor") ~code(0) ~userInfo(retained new NSDictionary()));
+    // Trash is deferred until reference writes succeed; retain a reversible staging path meanwhile.
+    readonly var _destination = if _trash then assert not null(Path.Combine(ProjectFiles.Parent(_old),retained [ProjectFiles.Join(assert not null(".docsgen-trash-"),assert not null(assert not null(Guid.NewGuid().ToString())))])) else _new;
+    if not _manager.moveItemAtPath(_old) ~toPath(_destination) ~error(in retained out retained _error) { throw assert not null(new Exception(_error?.localizedDescription ?? "Cannot move item.")); }
+    try {
+      if not _trash {
+        readonly var _page = if _new.FolderExists() then assert not null(Path.Combine(_new,retained ["index.md"])) else _new;
+        if _page.EndsWith(".md") and _page.FileExists() { ProjectFiles.EnsureIndexed(_page,_root,retained _writes); }
+      }
+      ProjectFiles.Apply(retained _writes);
+      if _trash {
+        var _trashed = assert not null(NSURL.fileURLWithPath(_destination));
+        if not _manager.trashItemAtURL(borrowed assert not null(NSURL.fileURLWithPath(_destination))) ~resultingItemURL(in retained out retained _trashed) ~error(in retained out retained _error) { throw assert not null(new Exception(_error?.localizedDescription ?? "Cannot move item to Trash.")); }
+      }
+    } catch _failure: Exception! {
+      if not _manager.moveItemAtPath(_destination) ~toPath(_old) ~error(in retained out retained _error) { throw assert not null(new Exception(ProjectFiles.Join("The move could not be rolled back; the item remains at ",_destination))); }
+      for _edit in _edits { _edit.Original.writeToFile(_edit.Path) ~atomically(true); }
+      throw;
+    }
+  }
+}

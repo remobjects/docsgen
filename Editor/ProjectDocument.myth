@@ -1,0 +1,48 @@
+version 1;
+namespace DocsGen.Editor;
+use Foundation;
+use AppKit;
+use RemObjects.Elements.RTL;
+
+[IBObject]
+type ProjectDocument: class extends NSDocument {
+  property Root: String! = "";
+  private field _controller: ProjectWindow?;
+  property Controller: ProjectWindow! { read { return assert not null(self._controller); } }
+  constructor() { inherited.constructor(); }
+  constructor(_root: String!) throws Exception; {
+    inherited.constructor();
+    self.LoadRoot(_root);
+    self.fileURL = NSURL.fileURLWithPath(self.Root);
+    self.makeWindowControllers();
+  }
+  method LoadRoot(_root: String!) mutates sometimes; throws Exception {
+    readonly var _canonical = ProjectFiles.Canonical(_root);
+    if not _canonical.FolderExists() or not assert not null(Path.Combine(_canonical,retained ["index.md"])).FileExists() {
+      throw assert not null(new Exception("Choose a documentation folder containing index.md."));
+    }
+    self.Root = _canonical;
+  }
+  override method ~readFromURL(borrowed _url: NSURL!) ~ofType(borrowed _type: NSString!) ~error(in retained out retained _error: NSError?): Boolean! mutates sometimes {
+    try { self.LoadRoot(assert not null(_url.path)); return true; }
+    catch _failure: Exception! {
+      _error = NSError.errorWithDomain("DocsGen.Editor") ~code(1) ~userInfo(retained new NSDictionary());
+      return false;
+    }
+  }
+  override method ~makeWindowControllers() mutates sometimes; throws Exception {
+    if self._controller != null { return; }
+    self._controller = assert not null(new ProjectWindow(self.Root));
+    self.addWindowController(retained assert not null(self._controller));
+  }
+  method Present() mutates sometimes; throws Exception {
+    self.makeWindowControllers();
+    self.showWindows();
+    if not null _window = self.Controller.window {
+      if _window.isMiniaturized { _window.deminiaturize(null); }
+      _window.makeKeyAndOrderFront(null);
+    }
+    assert not null(NSApplication.sharedApplication()).activateIgnoringOtherApps(true);
+  }
+  override method ~saveDocument(borrowed _sender: NSObject?) mutates sometimes { try { self.Controller.saveDocument(null); } catch _error: Exception! { ProjectFiles.ShowError(_error.Message ?? "Save failed."); } }
+}

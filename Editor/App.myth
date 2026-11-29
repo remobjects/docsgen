@@ -1,0 +1,108 @@
+﻿version 1;
+namespace DocsGen.Editor;
+use Foundation;
+use AppKit;
+use RemObjects.Elements.RTL;
+use RemObjects.Fire.BaseLibrary;
+
+[NSApplicationMain, IBObject]
+type Application: class extends NSObject implements INSApplicationDelegate {
+  // NSApplication's delegate and menu action targets do not own the nib delegate.
+  private static field _current: Application?;
+  [IBOutlet] property RecentMenu: NSMenu?;
+  method ~applicationWillFinishLaunching(borrowed _notification: NSNotification!) mutates sometimes; throws Exception {
+    CodeBotSettings.migrateEditorDefaults();
+    EditorAppearance.apply();
+    Application._current = self;
+    assert not null(NSApplication.sharedApplication()).setActivationPolicy(NSApplicationActivationPolicy.Regular);
+  }
+  private field _ready: Boolean! = false;
+  private field _pending: List<String!>! = assert not null(new List<String!>());
+  method ~applicationShouldOpenUntitledFile(borrowed _app: NSApplication!): Boolean! mutates never { return false; }
+
+  method Documents(): retained List<ProjectDocument!>! mutates never {
+    readonly var _result = assert not null(new List<ProjectDocument!>());
+    for _item in assert not null(assert not null(NSDocumentController.sharedDocumentController()).documents) {
+      match _item { case is ProjectDocument! as _document => { _result.Add(retained _document); } else => {} }
+    }
+    return _result;
+  }
+  method ~applicationDidFinishLaunching(borrowed _notification: NSNotification!) mutates sometimes; throws Exception {
+    SBLGlobals.appName = "DocsGen Editor";
+    NSWindow.allowsAutomaticWindowTabbing = true;
+    Application._current = self;
+    // Let AppKit complete launch before opening/restoring windows or presenting panels.
+    SBLDispatch.dispatchAsyncOnUIThread(retained new block mutates sometimes; throws Exception { self.FinishOpeningProjects(); });
+  }
+  method FinishOpeningProjects() mutates sometimes; throws Exception {
+    self._ready = true;
+    self.RefreshRecent();
+    for _path in self._pending { self.Open(_path); }
+    self._pending = assert not null(new List<String!>());
+    readonly var _defaults = assert not null(NSUserDefaults.standardUserDefaults());
+    readonly var _projects = _defaults.arrayForKey("OpenProjects");
+    if _projects != null { for _item in _projects { match _item { case is NSString! as _text => { self.Open(_text as String!); } else => {} } } }
+    if self.Documents().Count == 0 { self.openDocument(null); }
+  }
+  method ~showSettings(borrowed _sender: NSObject?) mutates sometimes; throws Exception { CodeBotSettings.openSettings(); }
+  method ~openDocument(borrowed _sender: NSObject?) mutates sometimes; throws Exception {
+    readonly var _panel = assert not null(NSOpenPanel.openPanel()); _panel.canChooseFiles = false; _panel.canChooseDirectories = true; _panel.allowsMultipleSelection = true;
+    _panel.message = "Choose a DocsGen documentation folder";
+    if _panel.runModal() == NSModalResponseOK { for _url in assert not null(_panel.URLs) { self.Open(assert not null((assert not null(_url) as NSURL!).path)); } }
+  }
+  method RefreshRecent() mutates sometimes; throws Exception {
+    if not null _menu = self.RecentMenu {
+      _menu.removeAllItems();
+      readonly var _urls = assert not null((assert not null(NSDocumentController.sharedDocumentController())).recentDocumentURLs);
+      for _url in _urls {
+        readonly var _path = assert not null((assert not null(_url) as NSURL!).path) as String!;
+        readonly var _item = assert not null(new NSMenuItem.withTitle(_path) ~action(copied selector(openRecent:)) ~keyEquivalent(""));
+        _item.target = self; _item.representedObject = _url; _menu.addItem(retained _item);
+      }
+    }
+  }
+  method ~openRecent(borrowed _sender: NSMenuItem!) mutates sometimes; throws Exception {
+    match _sender.representedObject { case is NSURL! as _url => { self.Open(assert not null(_url.path)); } else => {} }
+  }
+  method Open(_path: String!) mutates sometimes; throws Exception {
+    readonly var _root = ProjectFiles.Canonical(_path);
+    for _document in self.Documents() { if _document.Root == _root and not _document.Controller.Closed { _document.Present(); return; } }
+    try {
+      readonly var _document = assert not null(new ProjectDocument(_root));
+      (assert not null(NSDocumentController.sharedDocumentController())).addDocument(retained _document);
+      (assert not null(NSDocumentController.sharedDocumentController())).noteNewRecentDocumentURL(retained assert not null(NSURL.fileURLWithPath(_root)));
+      self.RefreshRecent(); _document.Present();
+    } catch _error: Exception! { ProjectFiles.ShowError(_error.Message ?? "Could not open project."); }
+  }
+  // Finder/Dock may deliver documents before applicationDidFinishLaunching.
+  method OpenRequested(_path: String!) mutates sometimes; throws Exception {
+    if self._ready { self.Open(_path); } else { self._pending.Add(_path); }
+  }
+  method ~application(borrowed _app: NSApplication!) ~openFile(_path: String!): Boolean! mutates sometimes; throws Exception { self.OpenRequested(_path); return true; }
+  method ~application(borrowed _app: NSApplication!) ~openFiles(borrowed _paths: NSArray!) mutates sometimes; throws Exception {
+    for _item in _paths { match _item { case is NSString! as _path => { self.OpenRequested(_path as String!); } else => {} } }
+    _app.replyToOpenOrPrint(NSApplicationDelegateReply.Success);
+  }
+  method ~application(borrowed _app: NSApplication!) ~openURLs(borrowed _urls: NSArray!) mutates sometimes; throws Exception {
+    for _item in _urls { match _item { case is NSURL! as _url => { if _url.isFileURL { self.OpenRequested(assert not null(_url.path)); } } else => {} } }
+  }
+  method ~applicationShouldHandleReopen(borrowed _app: NSApplication!) ~hasVisibleWindows(_visible: Boolean!): Boolean! mutates sometimes; throws Exception {
+    if _visible { return true; }
+    var _shown = false;
+    for _document in self.Documents() { if not _document.Controller.Closed { _document.Present(); _shown = true; } }
+    if not _shown { self.openDocument(null); }
+    return false;
+  }
+  method ~applicationShouldTerminate(borrowed _app: NSApplication!): NSApplicationTerminateReply! mutates sometimes; throws Exception {
+    readonly var _roots = assert not null(new List<String!>());
+    for _document in self.Documents() {
+      if _document.Controller.Closed { continue; }
+      if not _document.Controller.SaveAll(true) { return NSApplicationTerminateReply.TerminateCancel; }
+      _document.Controller.Remember(); _roots.Add(_document.Root);
+    }
+    (assert not null(NSUserDefaults.standardUserDefaults())).setObject(retained (_roots as NSArray!)) ~forKey("OpenProjects");
+    for _document in self.Documents() { _document.Controller.Shutdown(); }
+    return NSApplicationTerminateReply.TerminateNow;
+  }
+}
+

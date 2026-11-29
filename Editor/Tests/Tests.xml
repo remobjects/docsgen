@@ -1,0 +1,1 @@
+<Afterhours><Modules><Module><Name>DocsGen Editor</Name><Runner>EUnitRunner</Runner><Parameters>/run:./DocsGenEditorTests.elements /root:.</Parameters><MaxTime>600</MaxTime></Module></Modules></Afterhours>

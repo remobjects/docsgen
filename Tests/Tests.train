@@ -1,0 +1,2 @@
+include("$(Train)/CI2Test.train");
+afterRun("Tests.xml", "DocsGen Live Includes");

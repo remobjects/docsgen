@@ -1,0 +1,10 @@
+<Afterhours>
+  <Modules>
+    <Module>
+      <Name>DocsGen Live Includes</Name>
+      <Runner>EUnitRunner</Runner>
+      <Parameters>/run:./DocsGenLiveTests.elements /root:.</Parameters>
+      <MaxTime>600</MaxTime>
+    </Module>
+  </Modules>
+</Afterhours>

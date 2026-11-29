@@ -1,0 +1,5 @@
+bin/
+build/
+*.elements.user
+*.elements.cache
+*.trustreport.*

@@ -1,11 +1,11 @@
-//
+﻿//
 // System.Net.WebHeaderCollection
 //
 // Authors:
-// 	Lawrence Pit (loz@cable.a2000.nl)
-//	Gonzalo Paniagua Javier (gonzalo@ximian.com)
+//     Lawrence Pit (loz@cable.a2000.nl)
+//    Gonzalo Paniagua Javier (gonzalo@ximian.com)
 //      Miguel de Icaza (miguel@novell.com)
-//	Marek Safar (marek.safar@gmail.com)
+//    Marek Safar (marek.safar@gmail.com)
 //
 // Copyright 2003 Ximian, Inc. (http://www.ximian.com)
 // Copyright 2007 Novell, Inc. (http://www.novell.com)
@@ -19,10 +19,10 @@
 // distribute, sublicense, and/or sell copies of the Software, and to
 // permit persons to whom the Software is furnished to do so, subject to
 // the following conditions:
-// 
+//
 // The above copyright notice and this permission notice shall be
 // included in all copies or substantial portions of the Software.
-// 
+//
 // THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
 // EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
 // MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND
@@ -40,10 +40,10 @@ using System.Collections.Specialized;
 using System.Runtime.InteropServices;
 using System.Runtime.Serialization;
 using System.Text;
-    
+
 // See RFC 2068 par 4.2 Message Headers
-    
-namespace Mono.Net 
+
+namespace Mono.Net
 {
 	[Serializable]
 	[ComVisible(true)]
@@ -71,8 +71,8 @@ namespace Mono.Net
 		static readonly Dictionary<string, HeaderInfo> headers;
 		HeaderInfo? headerRestriction;
 		HeaderInfo? headerConsistency;
-		
-		static WebHeaderCollection () 
+
+		static WebHeaderCollection ()
 		{
 			headers = new Dictionary<string, HeaderInfo> (StringComparer.OrdinalIgnoreCase) {
 				{ "Allow", HeaderInfo.MultiValue },
@@ -115,39 +115,39 @@ namespace Mono.Net
 				{ "WWW-Authenticate", HeaderInfo.Response | HeaderInfo. MultiValue }
 			};
 		}
-		
+
 		// Constructors
-		
+
 		public WebHeaderCollection ()
 		{
 		}
-		
-		protected WebHeaderCollection (SerializationInfo serializationInfo, 
-					       StreamingContext streamingContext)
+
+		protected WebHeaderCollection (SerializationInfo serializationInfo,
+						   StreamingContext streamingContext)
 		{
 			int count;
 
 			try {
 				count = serializationInfo.GetInt32("Count");
-				for (int i = 0; i < count; i++) 
+				for (int i = 0; i < count; i++)
 					this.Add (serializationInfo.GetString (i.ToString ()),
 						  serializationInfo.GetString ((count + i).ToString ()));
 			} catch (SerializationException){
 				count = serializationInfo.GetInt32("count");
-				for (int i = 0; i < count; i++) 
+				for (int i = 0; i < count; i++)
 					this.Add (serializationInfo.GetString ("k" + i),
 						  serializationInfo.GetString ("v" + i));
 			}
-			
+
 		}
 
 		internal WebHeaderCollection (HeaderInfo headerRestriction)
 		{
 			this.headerRestriction = headerRestriction;
-		}		
-		
+		}
+
 		// Methods
-		
+
 		public void Add (string header)
 		{
 			if (header == null)
@@ -158,7 +158,7 @@ namespace Mono.Net
 
 			this.Add (header.Substring (0, pos), header.Substring (pos + 1));
 		}
-		
+
 		public override void Add (string name, string value)
 		{
 			if (name == null)
@@ -178,13 +178,13 @@ namespace Mono.Net
 				headerValue = headerValue.Trim ();
 			if (!IsHeaderValue (headerValue))
 				throw new ArgumentException ("invalid header value: " + headerValue, "headerValue");
-			
+
 			AddValue (headerName, headerValue);
 		}
-			
+
 		internal void AddValue (string headerName, string headerValue)
 		{
-			base.Add (headerName, headerValue);			
+			base.Add (headerName, headerValue);
 		}
 
 		internal string [] GetValues_internal (string header, bool split)
@@ -241,7 +241,7 @@ namespace Mono.Net
 			if (values == null || values.Length == 0) {
 				return null;
 			}
-			
+
 			return values;
 		}
 
@@ -296,7 +296,7 @@ namespace Mono.Net
 				throw new ArgumentException ("invalid header value");
 
 			CheckRestrictedHeader (name);
-			base.Set (name, value);			
+			base.Set (name, value);
 		}
 
 		public byte[] ToByteArray ()
@@ -324,7 +324,7 @@ namespace Mono.Net
 					  .Append (Get (i))
 					  .Append ("\r\n");
 				}
-			 }
+			}
 			return sb.Append("\r\n").ToString();
 		}
 
@@ -363,7 +363,7 @@ namespace Mono.Net
 				return base.AllKeys;
 			}
 		}
-		
+
 		public override int Count {
 			get {
 				return base.Count;
@@ -380,12 +380,12 @@ namespace Mono.Net
 		{
 			return base.Get (index);
 		}
-		
+
 		public override string Get (string name)
 		{
 			return base.Get (name);
 		}
-		
+
 		public override string GetKey (int index)
 		{
 			return base.GetKey (index);
@@ -425,7 +425,7 @@ namespace Mono.Net
 			get {
 				return Get (RequestHeaderToString (header));
 			}
-			
+
 			set {
 				Set (header, value);
 			}
@@ -452,13 +452,13 @@ namespace Mono.Net
 		}
 
 		// Internal Methods
-		
+
 		// With this we don't check for invalid characters in header. See bug #55994.
 		internal void SetInternal (string header)
 		{
 			int pos = header.IndexOf (':');
 			if (pos == -1)
-				throw new ArgumentException ("no colon found", "header");				
+				throw new ArgumentException ("no colon found", "header");
 
 			SetInternal (header.Substring (0, pos), header.Substring (pos + 1));
 		}
@@ -476,7 +476,7 @@ namespace Mono.Net
 				base.Add (name, value);
 			} else {
 				base.Remove (name);
-				base.Set (name, value);	
+				base.Set (name, value);
 			}
 		}
 
@@ -496,8 +496,8 @@ namespace Mono.Net
 			if (name == null)
 				throw new ArgumentNullException ("name");
 			base.Remove (name);
-		}		
-		
+		}
+
 		// Private Methods
 
 		string RequestHeaderToString (HttpRequestHeader value)
@@ -685,7 +685,7 @@ namespace Mono.Net
 			if ((headerConsistency & value) == 0)
 				throw new InvalidOperationException ();
 		}
-		
+
 		internal static bool IsMultiValue (string headerName)
 		{
 			if (headerName == null)
@@ -693,17 +693,17 @@ namespace Mono.Net
 
 			HeaderInfo info;
 			return headers.TryGetValue (headerName, out info) && (info & HeaderInfo.MultiValue) != 0;
-		}		
-		
+		}
+
 		internal static bool IsHeaderValue (string value)
 		{
 			// TEXT any 8 bit value except CTL's (0-31 and 127)
 			//      but including \r\n space and \t
 			//      after a newline at least one space or \t must follow
 			//      certain header fields allow comments ()
-				
+
 			int len = value.Length;
-			for (int i = 0; i < len; i++) {			
+			for (int i = 0; i < len; i++) {
 				char c = value [i];
 				if (c == 127)
 					return false;
@@ -715,22 +715,22 @@ namespace Mono.Net
 						return false;
 				}
 			}
-			
+
 			return true;
 		}
-		
+
 		internal static bool IsHeaderName (string name)
 		{
 			if (name == null || name.Length == 0)
 				return false;
 
 			int len = name.Length;
-			for (int i = 0; i < len; i++) {			
+			for (int i = 0; i < len; i++) {
 				char c = name [i];
 				if (c > 126 || !allowed_chars [c])
 					return false;
 			}
-			
+
 			return true;
 		}
 	}

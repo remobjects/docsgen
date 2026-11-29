@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003" DefaultTargets="Build">
+  <PropertyGroup>
+    <ProjectGuid>{EF0CA779-84A1-447F-8E13-FE7F9EAC5814}</ProjectGuid>
+    <RootNamespace>DocsGen.Tests</RootNamespace>
+    <AssemblyName>DocsGenLiveTests</AssemblyName>
+    <OutputType>Executable</OutputType>
+    <TargetFramework>.NETCore10.0</TargetFramework>
+    <Configuration Condition="'$(Configuration)' == ''">Debug</Configuration>
+    <OutputPath>Bin/$(Configuration)</OutputPath>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)' == 'Debug'">
+    <Optimize>False</Optimize><GenerateDebugInfo>True</GenerateDebugInfo><EnableAsserts>True</EnableAsserts>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)' == 'Release'">
+    <Optimize>True</Optimize><GenerateDebugInfo>True</GenerateDebugInfo><EnableAsserts>False</EnableAsserts>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../DocsGen/DocsGen.oxygene">
+      <Project>{154230AF-41A6-4FA9-AD5F-8E33AC95D7DB}</Project><Private>True</Private>
+    </ProjectReference>
+    <Reference Include="RemObjects.Elements.EUnit"><Private>True</Private></Reference>
+    <Compile Include="LiveIncludes.pas"/>
+    <Compile Include="NavigationFiltering.pas"/>
+  </ItemGroup>
+  <Import Project="$(MSBuildExtensionsPath)/RemObjects Software/Elements/RemObjects.Elements.Echoes.targets"/>
+</Project>
