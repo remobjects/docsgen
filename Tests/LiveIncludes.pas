@@ -44,6 +44,47 @@ type
 
   public
 
+    method PerPageMarkdown;
+    begin
+      WithProject((p, root) -> begin
+        WriteInclude(root, '[Page](Section/Page?q=1#part) [Else](https://example.org/) '+#10+
+          '`[code](Section/Page)`'+#10+'~~~'+#10+'[code](Section/Page)'+#10+'~~~', 1);
+        p.Refresh;
+        var lWorker := new HttpWorker(p);
+        var lRequest := new HttpListenerRequest(HttpMethod := 'GET',
+          Url := new HttpUrl(AbsolutePath := '/index.md', Authority := 'localhost:4100'));
+        var lContext := new HttpListenerContext(lRequest);
+        lWorker.Run(lContext);
+        Assert.AreEqual(200, lContext.Response.StatusCode);
+        Assert.AreEqual('text/markdown; charset=utf-8', lContext.Response.ContentType);
+        Assert.AreEqual('noindex', lContext.Response.Headers['X-Robots-Tag']);
+        Assert.AreEqual('<http://localhost:4100/>; rel="canonical"', lContext.Response.Headers['Link']);
+        var lBody := System.Text.Encoding.UTF8.GetString(lContext.Response.OutputStream.ToArray);
+        Assert.IsTrue(lBody.Contains('[Page](Section/Page/index.md?q=1#part)'));
+        Assert.IsTrue(lBody.Contains('[Else](https://example.org/)'));
+        Assert.IsTrue(lBody.Contains('`[code](Section/Page)`'));
+        Assert.IsTrue(lBody.Contains('~~~'+#10+'[code](Section/Page)'+#10+'~~~'));
+        Assert.IsTrue(Html(p, root, 'index.md').Contains('type="text/markdown" href="index.md"'));
+        lRequest.Url.AbsolutePath := '/Section/Page/index.md';
+        lContext := new HttpListenerContext(lRequest);
+        lWorker.Run(lContext);
+        Assert.AreEqual(200, lContext.Response.StatusCode);
+        Assert.IsTrue(System.Text.Encoding.UTF8.GetString(lContext.Response.OutputStream.ToArray).StartsWith('# Page'));
+      end);
+    end;
+
+    method PerPageMarkdownWithoutTitle;
+    begin
+      WithProject((p, root) -> begin
+        File.WriteAllText(Path.Combine(root, 'Section', 'Untitled.md'), '## Settings'+#10+'Body');
+        p.Refresh;
+        p.BuildIfNeeded(p.Files['Section/Untitled.md']);
+        var lMarkdown := File.ReadAllText(Path.Combine(root, p.Output, 'Section/Untitled/index.md'));
+        Assert.IsTrue(lMarkdown.StartsWith('# Section/Untitled.md'));
+        Assert.IsTrue(lMarkdown.Contains('## Settings'));
+      end);
+    end;
+
     method NestedSharedIncludesRefreshOnlyConsumers;
     begin
       WithProject((p, root) -> begin

@@ -25,6 +25,15 @@ the project stylesheet. The default theme supplies the navigation, article,
 and page outline.
 
 
+## Per-page Markdown
+
+Building a site writes an `index.md` beside each published page's `index.html`.
+The built-in themes advertise it with a Markdown alternate link. Custom themes
+can use `{% if markdown_url %}<link rel="alternate" type="text/markdown" href="{{ markdown_url }}">{% endif %}` in their HTML head.
+Page copies include expanded Liquid content and link directly to other page
+copies. Set `markdown-base-url` to the public site root to recognize absolute
+links back to the site. The `Markdown` command still produces the combined corpus.
+
 ## Conditional shared navigation
 
 A mount can supply flags that apply only to its mounted copy and descendants:

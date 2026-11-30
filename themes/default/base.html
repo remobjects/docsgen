@@ -4,6 +4,7 @@
 {% assign modern_layout = false %}
 {% if project.docs_layout == 'modern' %}{% assign modern_layout = true %}{% endif %}
 <head>
+  {% if markdown_url %}<link rel="alternate" type="text/markdown" href="{{ markdown_url }}">{% endif %}
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   {% block htmltitle %}

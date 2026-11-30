@@ -14,6 +14,7 @@ type
   HttpUrl = public class
   public
     property AbsolutePath: String;
+    property Authority: String;
   end;
 
   HttpQueryString = public class
@@ -195,7 +196,7 @@ end;
 method InternetPackServer.HandleRequest(aSender: Object; aEventArgs: HttpRequestEventArgs);
 begin
   var lRequest := new HttpListenerRequest;
-  lRequest.Url := new HttpUrl(AbsolutePath := aEventArgs.Request.Path);
+  lRequest.Url := new HttpUrl(AbsolutePath := aEventArgs.Request.Path, Authority := aEventArgs.Request.Header.GetHeaderValue('Host'));
   lRequest.HttpMethod := aEventArgs.Request.Header.RequestType;
   lRequest.QueryString := new HttpQueryString(aEventArgs.Request.QueryString.ToString);
   lRequest.InputStream := aEventArgs.Request.ContentStream;

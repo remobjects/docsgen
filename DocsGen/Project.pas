@@ -44,6 +44,16 @@ type
     method get_Keywords: String;
     method AppendSingleFileContent(aToc: TocEntry; sb: StringBuilder);
     method AppendMarkdownNavigation(aEntry: TocEntry; aContent: StringBuilder; aVisited: HashSet<String>; aBaseURL: String);
+    class var MarkdownTokens: System.Text.RegularExpressions.Regex := new System.Text.RegularExpressions.Regex(
+      '(?m)^[ ]{0,3}(?<fence>`{3,}|~{3,})[^\n]*\n(?s:.*?)(?:^[ ]{0,3}\k<fence>[`~]*[ \t]*\r?$|\z)'+
+      '|^(?: {4}|\t)[^\n]*|(?<ticks>`+)(?!`)(?s:.*?)(?<!`)\k<ticks>(?!`)'+
+      '|<!--(?s:.*?)-->|<(?<literal>pre|code|script|style)\b[^>]*>(?s:.*?)</\k<literal>\s*>'+
+      '|<a\s+[^<>]*?\bhref\s*=\s*(?<quote>["''])(?<url>[^"''<>]+)\k<quote>'+
+      '|(?:\]\(\s*|^[ ]{0,3}\[(?!\^)[^\]\n]+\]:[ \t]*)(?:<(?<url>[^<>\n]+)>|(?<url>(?:[^\s()<>]|\([^()\s]*\))+))',
+      System.Text.RegularExpressions.RegexOptions.IgnoreCase or System.Text.RegularExpressions.RegexOptions.Compiled);
+    method MarkdownDestination(aURL: String): String;
+    method PageMarkdown(aResolved: String): String;
+    field fOutputDirectory: String;
     method AppendMarkdownPage(aFile: ProjectFile; aContent: StringBuilder; aVisited: HashSet<String>; aBaseURL: String);
     method get_Review: String;
     method WriteToc(sb: StringBuilder; atoc: FileTocNode);
@@ -478,6 +488,10 @@ begin
   end;
   for each el in aOverrides do
     Settings[el.Key] := el.Value;
+  fOutputDirectory := Path.TrimEndingDirectorySeparator(Path.GetFullPath(Path.Combine(fPath, Output)));
+  var lSource := Path.TrimEndingDirectorySeparator(Path.GetFullPath(fPath));
+  if (lSource+Path.DirectorySeparatorChar).StartsWith(fOutputDirectory+Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase) then
+    raise new ArgumentException('The site output directory must be separate from the documentation sources.');
   title := Settings.Get('title').IfNullOrEmpty('Title');
   fullfilename := Settings.Get('fullfilename').IfNullOrEmpty('').ToLowerInvariant = 'true';
 end;
@@ -583,7 +597,7 @@ begin
   end;
   for each entry in Directory.GetDirectories(aStart) do begin
     var sn := Path.GetFileName(entry);
-    if sn.StartsWith('_') then
+    if sn.StartsWith('_') or Path.GetFullPath(entry).Equals(fOutputDirectory, StringComparison.OrdinalIgnoreCase) then
       continue;
     FindFiles(aRoot, entry);
   end;
@@ -610,7 +624,8 @@ begin
     aFile.LoadDate := File.GetLastWriteTimeUtc(lFullFN);
     fLogger.Debug('Loading '+lFullFN+' from disk');
     aFile.Properties.Clear;
-    if sr.ReadLine():Trim = '---' then begin
+    var lFirstLine := sr.ReadLine;
+    if lFirstLine:Trim = '---' then begin
       loop begin
         var s := sr.ReadLine:Trim;
         if (s = nil) or (s.Trim = '---') then
@@ -630,10 +645,15 @@ begin
         end;
         aFile.Properties.Add(key, value);
       end;
-    end;
-    aFile.Content := sr.ReadToEnd;
+      aFile.Content := sr.ReadToEnd;
+    end
+    else
+      aFile.Content := lFirstLine+#10+sr.ReadToEnd;
   end;
   if aFile.Hidden and not edit then begin
+    var lMarkdown := Path.ChangeExtension(Path.Combine(fOutputDirectory, aFile.TargetFN), '.md');
+    if File.Exists(lMarkdown) then
+      File.Delete(lMarkdown);
     Files.Remove(aFile.RelativeFN.Replace('\', '/'));
   end;
 end;
@@ -1146,6 +1166,11 @@ begin
         if not Directory.Exists(Path.GetDirectoryName(lTarget)) then
           Directory.CreateDirectory(Path.GetDirectoryName(lTarget));
         fLogger.Debug('Processing '+aFile.RelativeFN);
+        if not aFile.Hidden then
+          File.WriteAllText(Path.ChangeExtension(lTarget, '.md'),
+            '# '+StripHtml(coalesceEmpty(aFile.Properties['page_title'], aFile.Title, aFile.RelativeFN.Replace('\', '/')))+#10+#10+PageMarkdown(lResolved))
+        else
+          File.Delete(Path.ChangeExtension(lTarget, '.md'));
         using fs := new StreamWriter(lTarget) do
           ProcessContent(fs, lWork);
       end;
@@ -1164,6 +1189,7 @@ begin
   rp.LocalVariables := DotLiquid.Hash.FromAnonymousObject(fContext);
   rp.Registers["file_system"] := self;
 
+  rp.LocalVariables['markdown_url'] := if fContext.CurrentFile.Hidden then nil else 'index.md';
   BaseTemplate.Render(fs, rp);
 end;
 
@@ -1184,6 +1210,58 @@ begin
   DotLiquid.Template.RegisterTag<Lightbox>('lightbox');
   DotLiquid.Template.RegisterTag<Resolve>('resolve');
   DotLiquid.Template.RegisterFilter(typeOf(MyFilters));
+end;
+
+method Project.MarkdownDestination(aURL: String): String;
+begin
+  result := aURL;
+  if (length(aURL) = 0) or aURL.StartsWith('#') or aURL.StartsWith('?') or aURL.StartsWith('//') then
+    exit;
+  var lPath := aURL;
+  var lSuffix := '';
+  var i := lPath.IndexOfAny(['?', '#']);
+  if i >= 0 then begin
+    lSuffix := lPath.Substring(i);
+    lPath := lPath.Substring(0, i);
+  end;
+  if System.Text.RegularExpressions.Regex.IsMatch(lPath, '^[a-zA-Z][a-zA-Z0-9+.-]*:') then begin
+    var lBase := Settings.Get('markdown-base-url'):TrimEnd('/');
+    if (length(lBase) = 0) or not lPath.StartsWith(lBase+'/', StringComparison.OrdinalIgnoreCase) then
+      exit;
+    lPath := lPath.Substring(lBase.Length);
+  end;
+
+  var lSource := fContext.CurrentFile.RelativeFN;
+  var lPublic := fContext.CurrentFile.TargetFN;
+  // Author links are relative to the source file. Liquid can also emit
+  // paths relative to the published directory, one level deeper for leaf pages.
+  for each lBaseFile in [lSource, lPublic] do begin
+    var lKey := ResolveRelativeURL('/'+lBaseFile.Replace('\', '/').TrimStart('/'), Uri.UnescapeDataString(lPath)).TrimStart('/');
+    if OtherFilesDict.Contains(lKey) then
+      exit String.Join('/', MakeCurrentRelativeURL(lKey).Split('/').Select(segment -> Uri.EscapeDataString(segment)))+lSuffix;
+    if lKey.EndsWith('/index.html') or (lKey = 'index.html') then
+      lKey := lKey.Substring(0, lKey.Length-10);
+    var lStem := lKey.TrimEnd('/');
+    var lIndex := (lStem+'/index.md').TrimStart('/');
+    for each lCandidate in [lKey, lIndex, lStem+'.md'] do begin
+      var lPage: ProjectFile;
+      if fFiles.TryGetValue(lCandidate, out lPage) and not lPage.IncludeFile and not lPage.Hidden then
+        exit String.Join('/', MakeCurrentRelativeURL(Path.ChangeExtension(lPage.TargetFN, '.md')).Split('/').Select(segment -> Uri.EscapeDataString(segment)))+lSuffix;
+    end;
+  end;
+end;
+
+method Project.PageMarkdown(aResolved: String): String;
+begin
+  // Match literal regions first. Only the destination capture is replaced, so
+  // labels, reference names, titles, whitespace and surrounding HTML survive.
+  result := MarkdownTokens.Replace(aResolved, m -> begin
+    var lURL := m.Groups['url'];
+    if not lURL.Success then
+      exit m.Value;
+    var i := lURL.Index-m.Index;
+    exit m.Value.Substring(0,i)+MarkdownDestination(lURL.Value)+m.Value.Substring(i+lURL.Length);
+  end);
 end;
 
 method Project.AdjustURL(s: String): String;
@@ -1427,8 +1505,10 @@ begin
 
     FindFiles(lPath, lPath);
     for each el in fFiles.Where(a -> not a.Value.Touched and ((length(a.Value.MountedFrom) = 0) or not File.Exists(EffectiveFullFN(a.Value)))).ToList do begin
+      var lOutput := Path.Combine(fPath, Output, el.Value.TargetFN);
+      if File.Exists(Path.ChangeExtension(lOutput, '.md')) then
+        File.Delete(Path.ChangeExtension(lOutput, '.md'));
       if length(el.Value.MountedFrom) > 0 then begin
-        var lOutput := Path.Combine(fPath, Output, el.Value.TargetFN);
         if File.Exists(lOutput) then
           File.Delete(lOutput);
       end;
@@ -1493,6 +1573,8 @@ begin
     if not fVisitedMounts.Contains(lPair.Key) or
       (fExcludedMountedPages.Contains(lPair.Key) and not fSelectedNavigation.Contains(lPair.Key)) then begin
       var lOutput := Path.Combine(fPath, Output, lFile.TargetFN);
+      if File.Exists(Path.ChangeExtension(lOutput, '.md')) then
+        File.Delete(Path.ChangeExtension(lOutput, '.md'));
       if File.Exists(lOutput) then
         File.Delete(lOutput);
       fFiles.Remove(lPair.Key);

@@ -15,7 +15,7 @@ type
   HttpWorker = public class
   private
     method StartUpdateCheck(aContext: HttpListenerContext);
-    method ServeFile(aContext: HttpListenerContext; aFile: ProjectFile);
+    method ServeFile(aContext: HttpListenerContext; aFile: ProjectFile; aMarkdown: Boolean := false);
     method SendError(aCtx: HttpListenerContext; aCode: Integer; aReason: String; aBody: String);
     method WriteString(aCtx: HttpListenerContext; s: String);
     method SendFile(aCtx: HttpListenerContext; aFileName: String);
@@ -132,6 +132,9 @@ begin
         end;
 
         var lPath: ProjectFile;
+        var lMarkdown := (s = 'index.md') or s.EndsWith('/index.md');
+        if lMarkdown then
+          s := s.Substring(0, s.Length-8);
         if s.EndsWith('index.html') then s := s.Substring(0, s.Length - 10);
         if s = 'favicon.ico' then begin
           if TrySendOtherFile(aContext, s) then
@@ -143,16 +146,16 @@ begin
           end;
         end;
         if (s = '') and fProject.Files.TryGetValue('index.md', out lPath)  then begin
-          ServeFile(aContext, lPath);
+          ServeFile(aContext, lPath, lMarkdown);
           exit;
         end;
         if s.EndsWith('/') then begin
           if fProject.Files.TryGetValue(s+'index.md', out lPath) then begin
-            ServeFile(aContext, lPath);
+            ServeFile(aContext, lPath, lMarkdown);
             exit;
           end;
           if fProject.Files.TryGetValue(s.Substring(0, s.Length-1) + '.md', out lPath) and not lPath.IncludeFile then begin
-            ServeFile(aContext, lPath);
+            ServeFile(aContext, lPath, lMarkdown);
             exit;
           end;
         end;
@@ -248,7 +251,7 @@ begin
       end;
       aCtx.Response.ContentType :=  case System.IO.Path.GetExtension(aFileName) of
         '.html': 'text/html';
-        '.md': 'text/markdown';
+        '.md': 'text/markdown; charset=utf-8';
         '.js': 'text/javascript';
         '.css': 'text/css';
         '.png': 'image/png';
@@ -274,7 +277,7 @@ begin
   end;
 end;
 
-method HttpWorker.ServeFile(aContext: HttpListenerContext; aFile: ProjectFile);
+method HttpWorker.ServeFile(aContext: HttpListenerContext; aFile: ProjectFile; aMarkdown: Boolean);
 begin
   try
     fProject.Logger.Debug('Serving file: '+aFile.FullFN+'; Last build date: '+aFile.BuildDate);
@@ -284,7 +287,19 @@ begin
       exit;
     end;
 
-    SendFile(aContext, System.IO.Path.Combine(fProject.ProjectPath, fProject.Output, aFile.TargetFN));
+    var lTarget := System.IO.Path.Combine(fProject.ProjectPath, fProject.Output, aFile.TargetFN);
+    if aMarkdown then begin
+      if aFile.IncludeFile or aFile.Hidden then begin
+        SendError(aContext, 404, 'Not Found', 'Not Found');
+        exit;
+      end;
+      lTarget := System.IO.Path.ChangeExtension(lTarget, '.md');
+      var lRequestURL: Uri;
+      if Uri.TryCreate('http://'+aContext.Request.Url.Authority+aContext.Request.Url.AbsolutePath, UriKind.Absolute, out lRequestURL) then
+        aContext.Response.Headers['Link'] := '<'+new Uri(lRequestURL, './').AbsoluteUri+'>; rel="canonical"';
+      aContext.Response.Headers['X-Robots-Tag'] := 'noindex';
+    end;
+    SendFile(aContext, lTarget);
     exit;
   except
     on e: Exception do begin
