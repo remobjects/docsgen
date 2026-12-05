@@ -73,6 +73,26 @@ type
       end);
     end;
 
+    method NegotiatePageFormat;
+    begin
+      WithProject((p, root) -> begin
+        var lWorker := new HttpWorker(p);
+        for each lPath in ['/Section/Page/', '/Section/Page/index.html'] do
+          for each lAccept in ['', '*/*', 'text/html, */*', 'text/markdown;q=0', 'text/markdown, text/html',
+                              'text/markdown;q=0.3, text/html;q=0.9', 'text/markdown', 'text/markdown, */*',
+                              'text/html;q=0.2, text/markdown;q=0.8'] index i do begin
+            var lRequest := new HttpListenerRequest(HttpMethod := 'GET', Accept := lAccept,
+              Url := new HttpUrl(AbsolutePath := lPath, Authority := 'localhost'));
+            var lContext := new HttpListenerContext(lRequest);
+            lWorker.Run(lContext);
+            Assert.AreEqual(200, lContext.Response.StatusCode);
+            Assert.AreEqual('Accept', lContext.Response.Headers['Vary']);
+            Assert.AreEqual(0, length(lContext.Response.Headers['X-Robots-Tag']));
+            Assert.AreEqual(i >= 6, lContext.Response.ContentType.StartsWith('text/markdown'));
+          end;
+      end);
+    end;
+
     method PerPageMarkdownWithoutTitle;
     begin
       WithProject((p, root) -> begin

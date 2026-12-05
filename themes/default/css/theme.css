@@ -322,7 +322,8 @@ h1 {
 }
 @media screen and (max-width: 480px) {
 .breadcrumbs li.breadcrumbs-aside {
-    display: none;
+    display: block;
+    float: none;
 }
 }@media print {
     .breadcrumbs li.breadcrumbs-aside {

@@ -15,6 +15,7 @@ type
   HttpWorker = public class
   private
     method StartUpdateCheck(aContext: HttpListenerContext);
+    class method PrefersMarkdown(aAccept: String): Boolean;
     method ServeFile(aContext: HttpListenerContext; aFile: ProjectFile; aMarkdown: Boolean := false);
     method SendError(aCtx: HttpListenerContext; aCode: Integer; aReason: String; aBody: String);
     method WriteString(aCtx: HttpListenerContext; s: String);
@@ -132,6 +133,8 @@ begin
         end;
 
         var lPath: ProjectFile;
+        if (s = 'llms.txt') and not fProject.OtherFilesDict.Contains(s) then
+          s := 'index.md';
         var lMarkdown := (s = 'index.md') or s.EndsWith('/index.md');
         if lMarkdown then
           s := s.Substring(0, s.Length-8);
@@ -252,6 +255,7 @@ begin
       aCtx.Response.ContentType :=  case System.IO.Path.GetExtension(aFileName) of
         '.html': 'text/html';
         '.md': 'text/markdown; charset=utf-8';
+        '.txt': 'text/plain; charset=utf-8';
         '.js': 'text/javascript';
         '.css': 'text/css';
         '.png': 'image/png';
@@ -277,6 +281,29 @@ begin
   end;
 end;
 
+class method HttpWorker.PrefersMarkdown(aAccept: String): Boolean;
+begin
+  var lMarkdown := -1.0;
+  var lHtml := -1.0;
+  var lText := -1.0;
+  var lAny := -1.0;
+  for each lRange in coalesce(aAccept, '').Split(',') do begin
+    var lMedia: System.Net.Http.Headers.MediaTypeWithQualityHeaderValue;
+    if not System.Net.Http.Headers.MediaTypeWithQualityHeaderValue.TryParse(lRange.Trim, out lMedia) then
+      continue;
+    var lQuality := coalesce(lMedia.Quality, 1.0);
+    case lMedia.MediaType.ToLowerInvariant of
+      'text/markdown': lMarkdown := Math.Max(lMarkdown, lQuality);
+      'text/html': lHtml := Math.Max(lHtml, lQuality);
+      'text/*': lText := Math.Max(lText, lQuality);
+      '*/*': lAny := Math.Max(lAny, lQuality);
+    end;
+  end;
+  if lHtml >= 0 then
+    exit (lMarkdown > 0) and (lMarkdown > lHtml);
+  result := (lMarkdown > 0) and (lMarkdown >= (if lText >= 0 then lText else lAny));
+end;
+
 method HttpWorker.ServeFile(aContext: HttpListenerContext; aFile: ProjectFile; aMarkdown: Boolean);
 begin
   try
@@ -288,7 +315,10 @@ begin
     end;
 
     var lTarget := System.IO.Path.Combine(fProject.ProjectPath, fProject.Output, aFile.TargetFN);
-    if aMarkdown then begin
+    var lNegotiated := not aMarkdown and not aFile.IncludeFile and not aFile.Hidden;
+    if lNegotiated then
+      aContext.Response.Headers['Vary'] := 'Accept';
+    if aMarkdown or (lNegotiated and PrefersMarkdown(aContext.Request.Accept)) then begin
       if aFile.IncludeFile or aFile.Hidden then begin
         SendError(aContext, 404, 'Not Found', 'Not Found');
         exit;
@@ -297,7 +327,8 @@ begin
       var lRequestURL: Uri;
       if Uri.TryCreate('http://'+aContext.Request.Url.Authority+aContext.Request.Url.AbsolutePath, UriKind.Absolute, out lRequestURL) then
         aContext.Response.Headers['Link'] := '<'+new Uri(lRequestURL, './').AbsoluteUri+'>; rel="canonical"';
-      aContext.Response.Headers['X-Robots-Tag'] := 'noindex';
+      if aMarkdown then
+        aContext.Response.Headers['X-Robots-Tag'] := 'noindex';
     end;
     SendFile(aContext, lTarget);
     exit;

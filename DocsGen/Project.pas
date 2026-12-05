@@ -567,6 +567,14 @@ begin
   for each el in OtherFiles do begin
     CopyFile(Path.Combine(fPath, el), Path.Combine(lOut, el));
   end;
+  if not OtherFilesDict.Contains('llms.txt') then begin
+    var lHomepage: ProjectFile;
+    var lAlias := Path.Combine(lOut, 'llms.txt');
+    if Files.TryGetValue('index.md', out lHomepage) and not lHomepage.Hidden then
+      File.Copy(Path.Combine(lOut, 'index.md'), lAlias, true)
+    else if File.Exists(lAlias) then
+      File.Delete(lAlias);
+  end;
   if singlefile then begin
     BuildSingleFile(lOut);
   end;
@@ -1189,6 +1197,9 @@ begin
   rp.LocalVariables := DotLiquid.Hash.FromAnonymousObject(fContext);
   rp.Registers["file_system"] := self;
 
+  var lHomepage: ProjectFile;
+  if OtherFilesDict.Contains('llms.txt') or (Files.TryGetValue('index.md', out lHomepage) and not lHomepage.Hidden) then
+    rp.LocalVariables['llms_url'] := fContext.MakeRelative('/llms.txt');
   rp.LocalVariables['markdown_url'] := if fContext.CurrentFile.Hidden then nil else 'index.md';
   BaseTemplate.Render(fs, rp);
 end;

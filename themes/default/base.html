@@ -4,6 +4,7 @@
 {% assign modern_layout = false %}
 {% if project.docs_layout == 'modern' %}{% assign modern_layout = true %}{% endif %}
 <head>
+  {% if llms_url %}<link rel="describedby" href="{{ llms_url }}">{% endif %}
   {% if markdown_url %}<link rel="alternate" type="text/markdown" href="{{ markdown_url }}">{% endif %}
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -130,9 +131,7 @@
 				<li><a href="{{ t1.url }}">{{ t1.title }}</a> &raquo;</li>
 				{% endfor %}
 				<li>{{ page_title | escape | markdown }}	</li>
-				  <li class="breadcrumbs-aside">
-
-				  </li>
+				  {% if markdown_url %}<li class="breadcrumbs-aside"><a href="{{ markdown_url }}" type="text/markdown">Read as Markdown</a></li>{% endif %}
 			  </ul>
               {% if showedit %}
               <a href="/__edit/editor.html?path={{relative_path}}">Edit</a> &mdash; <a href="docsgen://action=edit&url={{local_url}}" target="_blank">Edit Externally</a><br/>

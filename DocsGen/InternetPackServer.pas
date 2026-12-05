@@ -31,6 +31,7 @@ type
   public
     property Url: HttpUrl;
     property HttpMethod: String;
+    property Accept: String;
     property QueryString: HttpQueryString;
     property InputStream: Stream;
   end;
@@ -197,6 +198,7 @@ method InternetPackServer.HandleRequest(aSender: Object; aEventArgs: HttpRequest
 begin
   var lRequest := new HttpListenerRequest;
   lRequest.Url := new HttpUrl(AbsolutePath := aEventArgs.Request.Path, Authority := aEventArgs.Request.Header.GetHeaderValue('Host'));
+  lRequest.Accept := aEventArgs.Request.Header.GetHeaderValue('Accept');
   lRequest.HttpMethod := aEventArgs.Request.Header.RequestType;
   lRequest.QueryString := new HttpQueryString(aEventArgs.Request.QueryString.ToString);
   lRequest.InputStream := aEventArgs.Request.ContentStream;
