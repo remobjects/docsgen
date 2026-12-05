@@ -56,6 +56,10 @@ namespace DocsGen.Editor
         {
             this.root = root;
             this.content = content;
+            BroadcastManager.subscribe(this) toBroadcast(SBLSearchManager.NOTIFICATION_SHOW_SEARCH_PANE) block(notification => {
+                if (content.window != null && content.window == NSApp.keyWindow)
+                    selectResults?.Invoke();
+            }) @object(null);
             var bounds = sidebar.bounds;
             results = new NSScrollView withFrame(CGRectMake(0,0,bounds.size.width,bounds.size.height-22));
             results.autoresizingMask = NSAutoresizingMaskOptions.NSViewWidthSizable | NSAutoresizingMaskOptions.NSViewHeightSizable;
@@ -125,7 +129,7 @@ namespace DocsGen.Editor
         public void findAndReplaceAll(id sender) { snippet?.findAndReplaceAll(sender); }
         public void findAndReplaceAllInSelection(id sender) { snippet?.findAndReplaceAllInSelection(sender); }
         public void searchStringChangedTo(string term) {}
-        public void findInSolution(id sender) { selectResults?.Invoke(); }
+        public void findInSolution(id sender) { selectResults?.Invoke(); showPane(); }
         public void tabOutAtTop(id sender) { tabOutAtBottom(sender); }
         public void tabOutAtBottom(id sender) { if (snippet != null) content.window.makeFirstResponder(snippet); }
         public void selectMatch(int line, int column, int count)
@@ -170,17 +174,18 @@ namespace DocsGen.Editor
             SBLDispatch.dispatchAsyncOnSearchThread(() => {
                 var files = new List<Node>();
                 var enumerator = NSFileManager.defaultManager.enumeratorAtPath(root);
-                foreach (string relative in enumerator)
+                while (enumerator.nextObject() is NSString relative)
                 {
                     if (ticket != generation) return;
                     var path = Path.Combine(root,relative);
                     var name = Path.GetFileName(path);
+                    var fileType = enumerator.fileAttributes.objectForKey(NSFileType);
                     if (name.StartsWith(".") || name == "node_modules" || path == output || ProjectFiles.Canonical(path) != path)
                     {
-                        enumerator.skipDescendants();
+                        if (fileType == NSFileTypeDirectory) enumerator.skipDescendants();
                         continue;
                     }
-                    if (enumerator.fileAttributes.objectForKey(NSFileType) != NSFileTypeRegular) continue;
+                    if (fileType != NSFileTypeRegular) continue;
                     using (__autoreleasepool)
                     {
                         var text = edits[path];
@@ -228,6 +233,7 @@ namespace DocsGen.Editor
 
         public void shutdown()
         {
+            BroadcastManager.unsubscribe(this);
             generation++;
             tree.openHit = null;
             selectResults = null;

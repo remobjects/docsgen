@@ -146,7 +146,7 @@ type ProjectWindow: class extends NSWindowController implements IGCTabBarDelegat
         self._search.selectMatch(_line,_offset,_count);
       }
     }));
-    self._search.selectResults = new block mutates sometimes; throws Exception { self.findInProject(null); };
+    self._search.selectResults = new block mutates sometimes; throws Exception { self.ShowSearchResults(); };
     self.Server.Updated = new block mutates sometimes; throws Exception {
       self.RebuildTree(); self.NavigatePreview(true); self._refreshNeeded = false;
     };
@@ -631,10 +631,16 @@ type ProjectWindow: class extends NSWindowController implements IGCTabBarDelegat
     self.SetResultsVisible(true); self._tabs.setSelectedTab(2 as NSInteger!);
     self._search.refresh(retained self._buffers,self.Server.Output,false);
   }
-  method ~useFindTerm(borrowed _sender: NSObject?) mutates sometimes; throws Exception {
-    if not null _buffer = self._active { _buffer.Source.setSearchTermAtCursor(borrowed self); self.ShowSearchResults(); }
+  method ~findNext(borrowed _sender: NSObject?) mutates sometimes; throws Exception {
+    if not null _buffer = self._active { _buffer.Source.findNext(borrowed self); }
   }
-  method ~useReplaceTerm(borrowed _sender: NSObject?) mutates sometimes; throws Exception {
+  method ~findPrevious(borrowed _sender: NSObject?) mutates sometimes; throws Exception {
+    if not null _buffer = self._active { _buffer.Source.findPrevious(borrowed self); }
+  }
+  method ~setSearchTermAtCursor(borrowed _sender: NSObject?) mutates sometimes; throws Exception {
+    if not null _buffer = self._active { _buffer.Source.setSearchTermAtCursor(borrowed self); }
+  }
+  method ~setReplaceTermAtCursor(borrowed _sender: NSObject?) mutates sometimes; throws Exception {
     if not null _buffer = self._active { _buffer.Source.setReplaceTermAtCursor(borrowed self); }
   }
   method ~outlineView(borrowed _view: NSOutlineView!) ~writeItems(borrowed _items: NSArray!) ~toPasteboard(borrowed _pasteboard: NSPasteboard!): Boolean! mutates never; throws Exception {

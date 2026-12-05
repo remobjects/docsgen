@@ -146,11 +146,17 @@
                             <menuItem title="Find in All Files" keyEquivalent="F" id="findInProject-item">
                                 <connections><action selector="findInProject:" target="-1" id="findInProject-action" /></connections>
                             </menuItem>
+                            <menuItem title="Find Next" keyEquivalent="g" id="findNext-item">
+                                <connections><action selector="findNext:" target="-1" id="findNext-action" /></connections>
+                            </menuItem>
+                            <menuItem title="Find Previous" keyEquivalent="G" id="findPrevious-item">
+                                <connections><action selector="findPrevious:" target="-1" id="findPrevious-action" /></connections>
+                            </menuItem>
                             <menuItem title="Use Selection or Token at Cursor for Find" keyEquivalent="e" id="useFindTerm-item">
-                                <connections><action selector="useFindTerm:" target="-1" id="useFindTerm-action" /></connections>
+                                <connections><action selector="setSearchTermAtCursor:" target="-1" id="useFindTerm-action" /></connections>
                             </menuItem>
                             <menuItem title="Use Selection or Token at Cursor for Replace" keyEquivalent="E" id="useReplaceTerm-item">
-                                <connections><action selector="useReplaceTerm:" target="-1" id="useReplaceTerm-action" /></connections>
+                                <connections><action selector="setReplaceTermAtCursor:" target="-1" id="useReplaceTerm-action" /></connections>
                             </menuItem>
                             <menuItem isSeparatorItem="YES" id="item-50" />
                             <menuItem title="Rename…" id="item-51">
