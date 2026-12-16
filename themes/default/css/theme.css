@@ -526,8 +526,10 @@ footer p {
 
 
 @media screen and (max-width: 768px) {
-img {
+img:not([width]) {
     width: 100%;
+}
+img {
     height: auto;
 }
 }.maincontent img {
