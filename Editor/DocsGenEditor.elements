@@ -16,13 +16,13 @@
     <ConditionalDefines>FIRE</ConditionalDefines>
     <CodeSignCertificateName>Developer ID Application: RemObjects Software (24G43Y5373)</CodeSignCertificateName>
     <CodeSignOptions>--force --deep</CodeSignOptions>
-    <DocsGenResourceFolder>../Bin/$(Configuration)</DocsGenResourceFolder>
     <AdditionalReferencePaths>../../Fire/Bin/Build/$(Configuration)/macOS</AdditionalReferencePaths>
     <DefaultUses>AppKit;Foundation;CoreGraphics;RemObjects.Elements.RTL;RemObjects.Fire.CodeEditor;RemObjects.Fire.BaseLibrary</DefaultUses>
     <BundleVersion>0.0.1</BundleVersion>
     <ProvisioningProfile>ac92dbee-2262-42df-aa25-6b4355cc4501</ProvisioningProfile>
   </PropertyGroup>
   <PropertyGroup Condition="'$(Configuration)' == 'Debug'">
+    <DocsGenResourceFolder>../Bin/Debug</DocsGenResourceFolder>
     <ConditionalDefines>FIRE;DEBUG</ConditionalDefines>
     <Optimize>False</Optimize>
     <GenerateDebugInfo>True</GenerateDebugInfo>
