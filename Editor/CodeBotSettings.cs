@@ -86,12 +86,10 @@ namespace DocsGen.Editor
         private void refreshModels()
         {
             var account = selectedAccount;
-            CodeBotProviderModelPicker.populateModelOverridePopup(models, account,
-                account == null ? null : defaults.stringForKey(modelKey(account)), error => {
-                    status.stringValue = error ?? (account == null ? "Choose an account or add one below." :
-                        !account.isProperlySetUp ? "The credential for this account is unavailable in this build." : "");
-                    status.toolTip = error;
-                });
+            CodeBotProviderModelPicker.populateModelOverridePopup(models, account, account?.id,
+                account == null ? null : defaults.stringForKey(modelKey(account)));
+            status.stringValue = account == null ? "Choose an account or add one below." :
+                !account.isProperlySetUp ? "The credential for this account is unavailable in this build." : "";
             if (account == null) models.enabled = false;
         }
 
@@ -108,6 +106,16 @@ namespace DocsGen.Editor
             var account = selectedAccount;
             if (account == null) return;
             var token = CodeBotProviderModelPicker.selectedModelToken(models);
+            var owner = CodeBotProviderModelPicker.selectedProviderID(models);
+            if (token != null && owner != null && owner != account.id)
+            {
+                account = AccountManager.sharedInstance.aiAccountWithID(owner);
+                if (account == null) return;
+                defaults.setObject(owner.ToString()) forKey(accountKey);
+                defaults.setObject(token) forKey(modelKey(account));
+                refresh();
+                return;
+            }
             if (token == null) defaults.removeObjectForKey(modelKey(account));
             else defaults.setObject(token) forKey(modelKey(account));
         }
