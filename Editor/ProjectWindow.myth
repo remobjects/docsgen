@@ -53,6 +53,7 @@ type ProjectWindow: class extends NSWindowController implements IGCTabBarDelegat
   private readonly field _filter: NSSearchField!;
   private readonly field _canvas: FCESingleEditorCanvas!;
   private readonly field _web: WKWebView!;
+  private readonly field _scrollLink: FCEMarkdownScrollLink!;
   private readonly field _status: NSTextField!;
   private readonly field _sidebarSplit: NSSplitView!;
   private readonly field _previewSplit: NSSplitView!;
@@ -75,6 +76,8 @@ type ProjectWindow: class extends NSWindowController implements IGCTabBarDelegat
   private field _lastScan: Double! = 0;
   private field _treeStamp: String! = "";
   private field _scroll: Double! = 0;
+  private field _previewGeneration: Int32! = 0;
+  private field _waitingForPreview: Boolean! = false;
   private field _restoreScroll: Boolean! = false;
   private field _checking: Boolean! = false;
   property Closed: Boolean! = false;
@@ -135,6 +138,7 @@ type ProjectWindow: class extends NSWindowController implements IGCTabBarDelegat
     self._previewSplit.autosaveName = ProjectFiles.Join(assert not null("Preview-"),assert not null(_root)); _detail.addSubview(retained self._previewSplit);
     self._canvas = assert not null(new FCESingleEditorCanvas.withFrame(CGRectMake(0,0,589,872))); self._previewSplit.addSubview(retained self._canvas);
     self._web = assert not null(new WKWebView.withFrame(CGRectMake(0,0,589,872)) ~configuration(retained assert not null(new WKWebViewConfiguration()))); self._web.navigationDelegate = self;
+    self._scrollLink = assert not null(new FCEMarkdownScrollLink(retained self._web));
     self._previewSplit.addSubview(retained self._web);
     self._image = assert not null(new NSImageView.withFrame(_detail.bounds)); self._image.imageScaling = NSImageScaling.ImageScaleProportionallyUpOrDown;
     self._image.autoresizingMask = (18 as NSAutoresizingMaskOptions!); self._image.hidden = true; _detail.addSubview(retained self._image);
@@ -242,6 +246,8 @@ type ProjectWindow: class extends NSWindowController implements IGCTabBarDelegat
 
   }
   method Shutdown() mutates sometimes; throws Exception {
+    self._waitingForPreview = false;
+    self._scrollLink.disconnect();
     self._search.shutdown(); self.Remember(); self._watcher.removeAllPaths();
     for _node in self._nodes { self.ClearOwners(borrowed _node); } self._treeController.Owner = null; self._treeController.Roots.RemoveAll(); self._nodes.RemoveAll(); self.Closed = true; self._timer?.invalidate(); self._timer = null; self.Server.Updated = null; self.Server.Stop(); self._web.navigationDelegate = null; self._web.stopLoading();
      for _buffer in self._buffers { _buffer.Dispose(); } self._buffers.RemoveAll();
@@ -279,7 +285,7 @@ type ProjectWindow: class extends NSWindowController implements IGCTabBarDelegat
     var _dirty = false; var _conflict = false;
     for _buffer in self._buffers { if _buffer.Dirty { _dirty = true; } if _buffer.Conflict { _conflict = true; } }
     assert not null(self.window).documentEdited = _dirty;
-    if not null _active = self._active { if self._canvas.code != _active.Source { self._canvas.code = _active.Source; self._search.changeSnippet(borrowed _active.Source); if _restoreEditorFocus { self._canvas.activateElement(retained _active.Source); } self.Server.Refresh(true); } }
+    if not null _active = self._active { if self._canvas.code != _active.Source { self._scrollLink.disconnect(); self._canvas.code = _active.Source; self._search.changeSnippet(borrowed _active.Source); if _restoreEditorFocus { self._canvas.activateElement(retained _active.Source); } self.Server.Refresh(true); } }
     self._status.stringValue = if _conflict then "External change or missing file — Command-S to resolve; your editor text is preserved." else self.Server.Status;
     if self._checking { self._status.stringValue = "Checking spelling and grammar…"; }
     if not self._checking and not _conflict and self.Server.Ready { if not null _active = self._active { if self.Server.URLFor(_active.Path,self._preferred) == null { self._status.stringValue = "This file has no rendered DocsGen page."; } } }
@@ -355,11 +361,13 @@ type ProjectWindow: class extends NSWindowController implements IGCTabBarDelegat
       if _extension == "png" or _extension == "jpg" or _extension == "jpeg" or _extension == "gif" or _extension == "webp" or _extension == "pdf" or _extension == "icns" {
         self._image.image = assert not null(new NSImage.withContentsOfFile(_path));
         self._imagePath = _path; self._active = null; self._previewSplit.hidden = true; self._image.hidden = false;
-        self._web.stopLoading(); self._restoreScroll = false;
+        self._scrollLink.disconnect();
+        self._waitingForPreview = false; self._web.stopLoading(); self._restoreScroll = false;
       } else {
         var _buffer: TextBuffer? = null;
         for _open in self._buffers { if _open.Path == _path { _buffer = _open; break; } }
         if _buffer == null { _buffer = assert not null(new TextBuffer(_path)); self._buffers.Add(retained assert not null(_buffer)); }
+        self._scrollLink.disconnect();
         self._imagePath = null; self._active = _buffer; self._image.hidden = true; self._image.image = null; self._previewSplit.hidden = false; self._canvas.code = assert not null(_buffer).Source;
         if _activate { self._canvas.activateElement(retained assert not null(_buffer).Source); }
       }
@@ -372,9 +380,13 @@ type ProjectWindow: class extends NSWindowController implements IGCTabBarDelegat
   method NavigatePreview(_reload: Boolean!) mutates sometimes; throws Exception {
     readonly var _active = self._active; if _active == null or not self.Server.Ready { return; }
     readonly var _target = self.Server.URLFor(_active.Path,self._preferred);
-    if _target == null { self._status.stringValue = "No rendered DocsGen page for this file."; return; }
+    if _target == null { self._waitingForPreview = false; self._scrollLink.disconnect(); self._status.stringValue = "No rendered DocsGen page for this file."; return; }
     readonly var _current = self._web.URL?.absoluteString as String?;
-    if _current == _target and not _reload { return; }
+    if _current == _target and not _reload {
+      if not self._waitingForPreview { self._scrollLink.connect(retained _active.Source); }
+      return;
+    }
+    self._waitingForPreview = false;
     self._preferred = _target;
     if _reload and _current != null and _current.StartsWith(_target) {
       self._web.evaluateJavaScript("window.scrollY") ~completionHandler(retained new block(borrowed _value: NSObject?, borrowed _error: NSError?) mutates sometimes; throws Exception {
@@ -384,12 +396,31 @@ type ProjectWindow: class extends NSWindowController implements IGCTabBarDelegat
       });
     } else { self._web.loadRequest(retained assert not null(new NSURLRequest.withURL(retained assert not null(NSURL.URLWithString(_target))))); }
   }
+  method ~webView(borrowed _web: WKWebView!) ~didCommitNavigation(borrowed _navigation: WKNavigation?) mutates sometimes; throws Exception {
+    self._scrollLink.disconnect();
+    self._previewGeneration += 1; self._waitingForPreview = true;
+    // External fonts and images can keep WebKit loading long after the article is readable.
+    readonly var _generation = self._previewGeneration;
+    _web.callAsyncJavaScript("if (document.readyState === 'loading') await new Promise(done => document.addEventListener('DOMContentLoaded', done, {once:true})); return true;")
+      ~arguments(retained assert not null(new NSDictionary())) ~inFrame(null) ~inContentWorld(retained assert not null(WKContentWorld.defaultClientWorld))
+      ~completionHandler(retained new block(borrowed _value: NSObject?, borrowed _error: NSError?) mutates sometimes; throws Exception {
+        if _error == null and _generation == self._previewGeneration and self._waitingForPreview { self.PreviewReady(); }
+      });
+  }
   method ~webView(borrowed _web: WKWebView!) ~didFinishNavigation(borrowed _navigation: WKNavigation?) mutates sometimes; throws Exception {
+    if self._waitingForPreview { self.PreviewReady(); }
+  }
+  method PreviewReady() mutates sometimes; throws Exception {
+    self._waitingForPreview = false;
+    readonly var _web = self._web;
     if self._active == null { return; }
     if self._restoreScroll { self._restoreScroll = false; _web.evaluateJavaScript(assert not null(#"window.scrollTo(0,{self._scroll})")) ~completionHandler(retained new block(borrowed _value: NSObject?, borrowed _error: NSError?) mutates never {}); }
     if not null _url = _web.URL {
       if not null _source = self.Server.SourceFor(borrowed _url) {
         self._preferred = _url.absoluteString; if self._active?.Path != _source { self.OpenFile(_source,true,false); }
+        if not null _active = self._active {
+          if _active.Path == _source { self._scrollLink.connect(retained _active.Source); }
+        }
       }
     }
   }
