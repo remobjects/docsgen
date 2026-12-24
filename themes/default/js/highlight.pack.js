@@ -875,23 +875,23 @@ className:"string"}),{className:"string",begin:/<.*?>/,end:/$/,illegal:"\\n"
 begin:"("+t.keyword.join("|")+")\\b",end:/(\{|$)/,excludeEnd:!0,keywords:t,
 contains:[e.UNDERSCORE_TITLE_MODE]},{begin:"\\."+e.UNDERSCORE_IDENT_RE,
 relevance:0}]}},grmr_oxygene:e=>{const n={$pattern:/\.?\w+/,
-keyword:"abstract    add    and    array    as    asc    asm    aspect    assembly    async    autoreleasepool    await    begin    block    break    by    case    cdecl    class    const    constructor    continue    copy    create    default    delegate    deprecated    desc    destructor    dimension    distinct    div    do    downto    dynamic    each    else    empty    end    ensure    enum    equals    event    except    exit    extension    external    false    field    final    finalization    finalize    finalizer    finally    flags    for    forward    from    function    future    global    goto    group    has    helper    if    implementation    implements    implies    in    index    inherited    initialization    inline    interface    into    invariants    is    iterator    join    lazy    library    lifetimestrategy    locked    locking    loop    mapped    matching    method    mod    module    namespace    nested    new    nil    not    notify    nullable    of    old    on    operator    optional    or    order    otherwise    out    overload    override    packed    parallel    param    params    partial    pascal    pinned    platform    private    procedure    property    protected    public    published    queryable    raise    raises    read    readonly    record    reference    register    reintroduce    remove    repeat    require    required    result    reverse    safecall    sealed    select    selector    self    sequence    set    shl    shr    skip    soft    static    stdcall    step    strict    strong    take    then    to    true    try    tuple    type    unconstrained    unit    unmanaged    unretained    unsafe    until    uses    using    var    virtual    volatile    weak    where    while    with    write    xor    yield  "
+keyword:"abstract    add    and    array    as    asc    asm    aspect    assembly    async    autoreleasepool    await    begin    block    break    by    case    cdecl    class    const    constructor    continue    copy    create    default    delegate    deprecated    desc    destructor    dimension    distinct    div    do    downto    dynamic    each    else    empty    end    ensure    enum    equals    event    except    exit    extension    external    false    field    final    finalization    finalize    finalizer    finally    flags    for    forward    from    function    future    global    goto    group    has    helper    if    implementation    implements    implies    in    index    inherited    initialization    inline    interface    into    invariants    is    isolated    isolating    iterator    join    lazy    library    lifetimestrategy    locked    locking    loop    mapped    matching    method    mod    module    namespace    nested    new    nil    not    notify    nullable    of    old    on    operator    optional    or    order    otherwise    out    overload    override    packed    parallel    param    params    partial    pascal    pinned    platform    private    procedure    property    protected    public    published    queryable    raise    raises    read    readonly    record    reference    register    reintroduce    remove    repeat    require    required    result    reverse    safecall    sealed    select    selector    self    sequence    set    shl    shr    skip    soft    static    stdcall    step    strict    strong    take    then    to    true    try    tuple    type    unconstrained    unit    unmanaged    unretained    unsafe    until    uses    using    var    virtual    volatile    weak    where    while    with    write    xor    yield  "
 },t=e.COMMENT(/\{/,/\}/,{relevance:0}),a=e.COMMENT("\\(\\*","\\*\\)",{
 relevance:10}),i={className:"string",begin:/#+("+)(?!")/,end:/"+(?!")/,
 "on:begin":(e,n)=>{n.data._quoteCount=e[1].length},"on:end":(e,n)=>{
 e[0].length!==n.data._quoteCount&&n.ignoreMatch()},contains:[],relevance:1},r={
 className:"string",begin:/\$"/,end:'"',contains:[{begin:'""'}]},s={
 className:"string",begin:/\$'/,end:"'",contains:[{begin:"''"}]},o={
-className:"string",begin:'"',end:'"',contains:[{begin:'""'}]},c={
-className:"string",begin:"'",end:"'",contains:[{begin:"''"}]},l={
+className:"string",begin:'"',end:'"',contains:[{begin:'""'}]},l={
+className:"string",begin:"'",end:"'",contains:[{begin:"''"}]},c={
 className:"string",begin:/(#\d+|#\$[0-9a-fA-F]+)+/},d={
 beginKeywords:"function constructor destructor procedure method",end:"[:;]",
 keywords:"function constructor|10 destructor|10 procedure|10 method|10",
 contains:[e.inherit(e.TITLE_MODE,{scope:"title.function"}),{className:"params",
-begin:"\\(",end:"\\)",keywords:n,contains:[i,r,s,o,c,l]},t,a]};return{
+begin:"\\(",end:"\\)",keywords:n,contains:[i,r,s,o,l,c]},t,a]};return{
 name:"Oxygene",case_insensitive:!0,keywords:n,
 illegal:"(\\$[G-Zg-z]|\\/\\*|</|=>|->)",
-contains:[t,a,e.C_LINE_COMMENT_MODE,i,r,s,o,c,l,e.NUMBER_MODE,d,{
+contains:[t,a,e.C_LINE_COMMENT_MODE,i,r,s,o,l,c,e.NUMBER_MODE,d,{
 scope:"punctuation",match:/;/,relevance:0}]}},grmr_perl:e=>{
 const n=e.regex,t=/[dualxmsipngr]{0,12}/,a={$pattern:/[\w.]+/,
 keyword:"abs accept alarm and atan2 bind binmode bless break caller chdir chmod chomp chop chown chr chroot class close closedir connect continue cos crypt dbmclose dbmopen defined delete die do dump each else elsif endgrent endhostent endnetent endprotoent endpwent endservent eof eval exec exists exit exp fcntl field fileno flock for foreach fork format formline getc getgrent getgrgid getgrnam gethostbyaddr gethostbyname gethostent getlogin getnetbyaddr getnetbyname getnetent getpeername getpgrp getpriority getprotobyname getprotobynumber getprotoent getpwent getpwnam getpwuid getservbyname getservbyport getservent getsockname getsockopt given glob gmtime goto grep gt hex if index int ioctl join keys kill last lc lcfirst length link listen local localtime log lstat lt ma map method mkdir msgctl msgget msgrcv msgsnd my ne next no not oct open opendir or ord our pack package pipe pop pos print printf prototype push q|0 qq quotemeta qw qx rand read readdir readline readlink readpipe recv redo ref rename require reset return reverse rewinddir rindex rmdir say scalar seek seekdir select semctl semget semop send setgrent sethostent setnetent setpgrp setpriority setprotoent setpwent setservent setsockopt shift shmctl shmget shmread shmwrite shutdown sin sleep socket socketpair sort splice split sprintf sqrt srand stat state study sub substr symlink syscall sysopen sysread sysseek system syswrite tell telldir tie tied time times tr truncate uc ucfirst umask undef unless unlink unpack unshift untie until use utime values vec wait waitpid wantarray warn when while write x|0 xor y|0"
@@ -1239,27 +1239,27 @@ return Pe}()
 
 /* RemObjects Myth grammar from highlight.js/src/languages/myth.js */
 hljs.registerLanguage("myth",(e=>{const t={
-keyword:"abstract after allow always and as assembly assert because before binary block borrowed break case catch check class constructor continue copied decimal default destructor double else ensures enum extends field file finally flags for global hex if implements in indexer inherited interface internal invariant is log match method module mutates namespace never new none not octal of old or out override owned param partial private property protected public published read readonly reads released requires result retained return selector self shared single sometimes static step struct then throw throws try type unknown use using var version virtual while write writes false null true",
+keyword:"abstract actor addressOf after aliases allow always and as assembly assert await because before binary block borrowed break bridge case catch check class constructor continue copied decimal default destructor double else ensures enum extends external field file finally flags for future global hex if ignored implements in index indexer inherited interface internal invariant is isolate lock log match method module mutates namespace never new none not octal of old or out override owned param partial pin private property protected public published read readonly reads released requires result retained return selector self send shared single sometimes static step struct then throw throws try type unknown use using var version virtual while write writes false null true",
 type:"Boolean Byte Char Double Int8 Int16 Int32 Int64 Int128 NativeInt NativeUInt Object SByte Single String UInt8 UInt16 UInt32 UInt64 UInt128"
-},n=/[a-zA-Z_]\w*/,r=RegExp("~?"+n.source),s=[{match:RegExp("~"+n.source),
+},n=/[a-zA-Z_]\w*/,r=RegExp("~?"+n.source),a=[{match:RegExp("~"+n.source),
 relevance:0},{match:RegExp("(?:\\?\\.|\\.)\\s*"+r.source),relevance:0
-}],a=e=>`[${e}](?:_?[${e}])*`,o=e=>`${e}(?:\\.${e})?`,c=a("0-9"),l=[...[["hex","0-9A-F"],["octal","0-7"],["binary","01"]].map((([e,t])=>({
-match:[RegExp("\\b"+e+"\\b"),/\s+[+-]?/,RegExp(o(a(t)))],scope:{1:"keyword",
+}],s=e=>`[${e}](?:_?[${e}])*`,o=e=>`${e}(?:\\.${e})?`,c=s("0-9"),i=[...[["hex","0-9A-F"],["octal","0-7"],["binary","01"]].map((([e,t])=>({
+match:[RegExp("\\b"+e+"\\b"),/\s+[+-]?/,RegExp(o(s(t)))],scope:{1:"keyword",
 3:"number"},relevance:0}))),{match:RegExp(`\\b${o(c)}(?:[eE][+-]?${c})?`),
-scope:"number",relevance:0}],i={
+scope:"number",relevance:0}],l={
 match:RegExp("\\b(?!(?:"+t.keyword.split(" ").join("|")+")\\b)[a-z][a-z0-9_]*\\b"),
 scope:"invalid",relevance:0
-},p=[e.C_LINE_COMMENT_MODE,e.C_BLOCK_COMMENT_MODE,...s,e.QUOTE_STRING_MODE,e.APOS_STRING_MODE,...l,i],u={
-begin:/\{/,end:/\}/,relevance:0,keywords:t},d=[],b=[];for(let n=1;n<=4;n++){
+},p=[e.C_LINE_COMMENT_MODE,e.C_BLOCK_COMMENT_MODE,...a,e.QUOTE_STRING_MODE,e.APOS_STRING_MODE,...i,l],d={
+begin:/\{/,end:/\}/,relevance:0,keywords:t},u=[],b=[];for(let n=1;n<=4;n++){
 const r={scope:"subst",begin:RegExp("\\{".repeat(n)),
 end:RegExp("\\}".repeat(n)),keywords:t,relevance:0};for(let t=1;t<=4;t++){
-const s='"'.repeat(t);d.push({scope:"string",
-begin:RegExp("#".repeat(n)+"\\s*"+s+'(?!")'),end:RegExp(s),
+const a='"'.repeat(t);u.push({scope:"string",
+begin:RegExp("#".repeat(n)+"\\s*"+a+'(?!")'),end:RegExp(a),
 contains:[e.BACKSLASH_ESCAPE,r],relevance:0})}b.push(r)}
-d.push(e.END_SAME_AS_BEGIN({scope:"string",begin:/#+\s*("+)/,end:/("+)/,
+u.push(e.END_SAME_AS_BEGIN({scope:"string",begin:/#+\s*("+)/,end:/("+)/,
 contains:[e.BACKSLASH_ESCAPE],relevance:0
-})),p.unshift(...d),u.contains=["self",...p]
-;for(const e of b)e.contains=[u,...p];return{name:"Myth",
+})),p.unshift(...u),d.contains=["self",...p]
+;for(const e of b)e.contains=[d,...p];return{name:"Myth",aliases:["muth"],
 keywords:t,contains:[{match:[/\bversion\b/,/\s+/,/1(?=\s*;)/],scope:{
 1:"keyword",3:"number"},relevance:20},{match:[/\btype\b/,/\s+/,r],scope:{
 1:"keyword",3:"title.class"},relevance:0},{
